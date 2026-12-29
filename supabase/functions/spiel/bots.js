@@ -1,0 +1,45 @@
+// Computerspieler (COM): antworten auf Aufgaben und sagen in der Diskussion einen Satz
+import { task, get, playerAct } from './engine.js';
+import { fragen } from './fragen.js';
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+const shuf = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const NAMEN = ['Kunibert', 'Walpurga', 'Ottokar', 'Hedwig', 'Balthasar', 'Rosalinde', 'Korbinian', 'Adelheid', 'Eusebius', 'Friedegund', 'Leopold', 'Gundula', 'Theobald', 'Irmgard', 'Wendelin', 'Kreszenz', 'Ignaz', 'Notburga', 'Severin', 'Apollonia'];
+
+const score = (S, id) => (S.clues || []).reduce((a, c) => a + (c.i.includes(id) ? 1 / c.i.length : -.03), 0) + Math.random() * .35 + (S.bots?.[id] || 0);
+export function bot(S, p) {
+  const t = task(S, p); if (!t) return false; const f = {};
+  for (const q of t.f) {
+    if (q.t === 'pick') {
+      let o = shuf(q.opts); const hunt = ['sus', 'x', 'gift', 'see'].includes(q.k);
+      if (hunt && Math.random() < .5) o = o.map(i => [i, score(S, i)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+      if (p.w && q.k === 'x' && t.key !== 'succ') o = [...o.filter(i => !get(S, i).w), ...o];
+      if (q.k === 'x' && S.bots && !p.w && Math.random() < .7) { const k = o.find(i => S.bots[i] > 2 && get(S, i).alive); if (k) o = [k, ...o]; }
+      const n = q.min < q.max || q.min === 0 ? (q.k === 'x' ? Math.min(1, q.max) : Math.random() < .4 ? q.max : q.min) : q.max;
+      f[q.k] = [...new Set(o)].slice(0, n);
+      if (q.k === 'see' && f.see[0] && Math.random() < .6) { S.bots = S.bots || {}; S.bots[f.see[0]] = get(S, f.see[0]).w ? 3 : -3; }
+    } else if (q.t === 'choice') f[q.k] = rnd(q.opts)[0];
+    else if (q.t === 'toggle') f[q.k] = Math.random() < .5;
+    else f[q.k] = 'Ich vertraue dir.';
+  }
+  playerAct(S, p, { do: 'act', key: t.key, f }); return true;
+}
+export function addBot(S) {
+  if (S.ph !== 'lobby') throw new Error('!Das geht nur vor dem Start.'); if (S.P.length >= 20) throw new Error('!Das Spiel ist voll.');
+  const n = rnd(NAMEN.filter(x => !S.P.some(p => p.n === x))), an = {}; for (const f of fragen(S.cfg.joker)) an[f.k] = [Math.floor(Math.random() * f.o.length)];
+  S.P.push({ id: 'p' + (++S.seq), tok: null, bot: 1, n, an, ph: 0 });
+}
+const SATZ = ['Ich habe {a} im Verdacht. Nur so ein Gefühl.', '{a} ist mir heute viel zu ruhig.', 'Wer nachts schläft, hat nichts zu verbergen. Stimmt’s, {a}?', 'Die Spur passt doch genau auf {a}!', 'Ich sage nur einen Namen: {a}.', 'Ich vertraue {b}. Bei {a} bin ich mir nicht so sicher.', '{a} hat mich heute Morgen so komisch angesehen.', 'Lasst bloß {b} in Ruhe. Schaut lieber auf {a}.'];
+const PASS = ['Ich habe geschlafen wie ein Stein. Ehrlich.', 'Ich bin nur ein einfacher Dorfbewohner.', 'Ich weiß etwas, aber ich sage noch nichts.', 'Ich war es nicht. Das wollte ich nur kurz sagen.'];
+export function runBots(S) {
+  for (let g = 0; g < 400; g++) {
+    if (S.ph === 'check') { S.P.forEach(p => { if (p.bot) { S.done[p.id] = 1; delete S.flags[p.id]; } }); return; }
+    if (!['roles', 'night', 'day'].includes(S.ph)) return;
+    const p = S.P.find(p => p.bot && task(S, p)); if (!p) break; bot(S, p);
+  }
+  if (S.ph !== 'day') { S.said = null; return; }
+  if (S.sub === 'talk' && !S.said) S.said = shuf(S.P.filter(p => p.bot && p.alive)).slice(0, 5).map(p => {
+    if (Math.random() < .25) return { id: p.id, x: rnd(PASS) };
+    const o = S.P.filter(q => q.alive && q !== p && !(p.w && q.w)).map(q => [q, score(S, q.id)]).sort((a, b) => b[1] - a[1]).map(x => x[0]); if (o.length < 2) return { id: p.id, x: rnd(PASS) };
+    return { id: p.id, x: rnd(SATZ).replaceAll('{a}', o[0].n).replaceAll('{b}', o.at(-1).n) };
+  });
+}

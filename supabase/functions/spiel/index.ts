@@ -1,6 +1,7 @@
 // Einziger Zugang zum Spielstand. Jede Anfrage weist sich mit einem geheimen Geräte-Schlüssel (tok) aus.
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { newGame, join, playerAct, hostAct, view } from './engine.js';
+import { addBot, runBots } from './bots.js';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!, KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const db = createClient(URL_, KEY, { auth: { persistSession: false } });
@@ -24,7 +25,7 @@ async function load(code: string, cols = 'state,v') {
 async function change(code: string, fn: (S: any, row: any) => any, keep = false) {
   for (let i = 0; i < 25; i++) {
     const row = await load(code, 'state,v,prev'); let S = row.state; const before = keep ? structuredClone(S) : null;
-    const r = fn(S, row); if (r?.state) S = r.state; S.v = row.v + 1;
+    const r = fn(S, row); if (r?.state) S = r.state; else runBots(S); S.v = row.v + 1;
     const up: any = { state: S, v: S.v, updated_at: new Date().toISOString() };
     if (r?.prev) up.prev = r.prev; else if (before) up.prev = [...row.prev, before].slice(-5);
     const { data, error } = await db.from('games').update(up).eq('code', code).eq('v', row.v).select('v');
@@ -58,7 +59,7 @@ Deno.serve(async (req) => {
       const own = (S: any) => { if (S.host !== tok) fail('Das darf nur der Erzähler.'); };
       if (m.do === 'close') { const { state: S } = await load(code); own(S); await db.from('games').delete().eq('code', code); ping(code, S.v + 1, true); return json({ closed: 1 }); }
       if (m.do === 'undo') { const { S } = await change(code, (S, row) => { own(S); const pv = [...row.prev], o = pv.pop(); if (!o) fail('Es gibt keinen Schritt zum Zurücknehmen.'); o.P.forEach((p: any) => { const q = S.P.find((x: any) => x.id === p.id); if (q) { p.tok = q.tok; p.ph = q.ph; } }); o.tm = o.tm && { end: null, left: o.tm.left }; return { state: o, prev: pv }; }) as any; return json(show(S, tok, false)); }
-      const { S } = await change(code, (S) => { own(S); hostAct(S, m); }, ['next', 'force', 'skip', 'doom'].includes(m.do)) as any; return json(show(S, tok, false));
+      const { S } = await change(code, (S) => { own(S); m.do === 'bot' ? addBot(S) : hostAct(S, m); }, ['next', 'force', 'skip', 'doom', 'call'].includes(m.do)) as any; return json(show(S, tok, false));
     }
     const me = (S: any) => S.P.find((p: any) => p.tok === tok) || fail('Du bist in diesem Spiel nicht angemeldet.');
     if (m.a === 'act') { const { S } = await change(code, (S) => { playerAct(S, me(S), m); }) as any; return json(show(S, tok, false)); }
