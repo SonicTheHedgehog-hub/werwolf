@@ -70,3 +70,4 @@ dialog{border:0;border-radius:20px;background:var(--pan);color:var(--ink);max-wi
 .board .cred{display:grid;grid-template-columns:auto auto;justify-content:center;gap:30px;align-items:center;text-align:left;animation:rise .8s both}.cred .ph{width:200px;height:200px;border:6px solid var(--ink)}.cred img.k{width:200px}
 @media(max-width:600px){.cred{gap:14px}.cred .ph,.cred img.k{width:36vw}.cred .ph{height:36vw}.vt{grid-template-columns:86px minmax(0,1fr) 30px}.town{grid-template-columns:repeat(auto-fit,minmax(74px,1fr))}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.meter{height:12px;border-radius:6px;background:var(--deep);overflow:hidden}.meter span{display:block;height:100%;background:var(--red);border-radius:6px;transition:width .3s}

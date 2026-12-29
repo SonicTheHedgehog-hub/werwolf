@@ -14,6 +14,7 @@ Partyspiel für 5 bis 20 Personen im selben Raum: Jeder spielt am eigenen Handy,
 | --- | --- |
 | `engine.js` | Alle Spielregeln |
 | `texte.js` | Erzähltexte, Sprüche und Aufträge. Hier könnt ihr eigene ergänzen |
+| `fragen.js` | Fragen zum Aussehen, aus denen die Spuren entstehen |
 | `rollen.js` | Kartenbilder und Erklärungen |
 | `app.js`, `style.css` | Die drei Ansichten |
 | `ton.js` | Geräusche und Musik |
@@ -22,7 +23,7 @@ Partyspiel für 5 bis 20 Personen im selben Raum: Jeder spielt am eigenen Handy,
 | `config.js` | Adresse des Supabase-Projekts |
 | `supabase/` | Serverfunktion und Datenbank |
 
-**Wichtig:** `engine.js` und `texte.js` liegen doppelt vor. Nach einer Änderung müssen sie auch nach `supabase/functions/spiel/` kopiert und die Serverfunktion `spiel` neu veröffentlicht werden.
+**Wichtig:** `engine.js`, `texte.js` und `fragen.js` liegen doppelt vor. Nach einer Änderung müssen sie auch nach `supabase/functions/spiel/` kopiert und die Serverfunktion `spiel` neu veröffentlicht werden.
 
 ## Datenschutz
 

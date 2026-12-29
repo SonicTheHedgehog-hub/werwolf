@@ -1,5 +1,6 @@
 // Spiellogik. Läuft auf dem Server (Supabase Edge Function). Der Browser nutzt sie nur für Rollennamen und die Ampel.
 import { TX } from './texte.js';
+import { fragen, anzahl, MIN } from './fragen.js';
 
 export const R = {
   wolf: { n: 'Werwolf', w: 1 },
@@ -81,13 +82,21 @@ export function deal(cfg, n) {
 /* ---------- Spiel anlegen ---------- */
 export const newGame = (code, host) => ({
   v: 0, code, host, ph: 'lobby', st: 0, sub: '', round: 0, seq: 0, P: [], claims: [], hid: [], done: {}, A: {}, draft: {},
-  traits: ['Brille', 'Bart', 'Blaue Augen', 'Lange Haare', 'Dunkles Oberteil', 'Ringe oder Kette', 'Kapuze'],
-  cfg: { style: 'erwachsene', mode: 'empfohlen', roles: { wolf: 2, seher: 1, hexe: 1 }, weights: { weiss: 1, engel: 1, floete: 1, alte: 1, boese: 1, maedchen: 1, hund: 1 }, wolves: 0, specials: null, min: 4, disc: 180, opt: { auf: 1, start: 1, falsch: 0, nebel: 0, sturm: 0, serum: 0, faehrte: 0, hauptmann: 0 }, links: { day: '', night: '' } },
+  flags: {},
+  cfg: { style: 'erwachsene', mode: 'empfohlen', roles: { wolf: 2, seher: 1, hexe: 1 }, weights: { weiss: 1, engel: 1, floete: 1, alte: 1, boese: 1, maedchen: 1, hund: 1 }, wolves: 0, specials: null, min: 4, disc: 180, joker: '', opt: { check: 1, auf: 1, start: 1, falsch: 0, nebel: 0, sturm: 0, serum: 0, faehrte: 0, hauptmann: 0 }, links: { day: '', night: '' } },
 });
 const cleanName = x => String(x ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
 
+function lobbyDone(S, force) {
+  const n = S.P.length; if (n < 5) err('Es braucht mindestens 5 Personen.'); if (n > 20) err('Höchstens 20 Personen.'); deal(S.cfg, n);
+  const f = S.P.filter(p => anzahl(p.an, S.cfg.joker) < MIN); if (f.length && !force) err(`Noch nicht fertig beschrieben: ${list(f.map(p => p.n))}.`);
+  if (S.cfg.opt.check) { S.ph = 'check'; S.done = {}; S.flags = {}; } else start(S);
+}
+function setAn(S, p, an) {
+  const o = {}; for (const f of fragen(S.cfg.joker)) { const x = an?.[f.k]; if (!Array.isArray(x)) continue; let v = [...new Set(x.map(Number))].filter(i => Number.isInteger(i) && i >= 0 && i < f.o.length); if (!f.m) v = v.slice(0, 1); else if (v.includes(f.o.length - 1)) v = [f.o.length - 1]; if (v.length) o[f.k] = v; } p.an = o;
+}
 function start(S) {
-  const n = S.P.length; if (n < 5) err('Es braucht mindestens 5 Personen.'); if (n > 20) err('Höchstens 20 Personen.');
+  const n = S.P.length;
   const rs = shuf(deal(S.cfg, n));
   S.P.forEach((p, i) => Object.assign(p, { r: rs[i], r0: rs[i], was: null, w: !!R[rs[i]].w, alive: true, death: null, news: [], hold: [], info: [], log: [], used: [], lives: rs[i] === 'alte' ? 2 : 1, tips: 0, book: [], love: null, model: null, charm: false, fl: false }));
   Object.assign(S, { ph: 'roles', round: 0, hid: [], fresh: [], done: {}, A: {}, draft: {}, sl: [], vl: [], ll: [], tl: [], clues: [], heal: 1, gift: 1, infUsed: false, wolfDied: false, powerless: false, shots: [], succ: null, cap: null, force: null, lastCt: null, rust: null, angel: false, won: null, tm: null, ghost: { used: false, props: {}, word: null }, ev: null, texts: [], used: [] });
@@ -173,6 +182,7 @@ function check(t, a) {
   return o;
 }
 const waiting = S => {
+  if (S.ph === 'check') return S.P.filter(p => !S.done[p.id]);
   if (S.ph === 'roles') return S.P.filter(p => !S.done[p.id]);
   if (S.ph === 'day' && S.shots.length) return [get(S, S.shots[0])];
   if (S.ph === 'day' && S.succ) return [get(S, S.succ)];
@@ -305,9 +315,17 @@ function kill(S, p, cause, by) {
 /* ---------- Tipps und Aufträge ---------- */
 function clue(S) {
   const L = live(S), W = L.filter(p => p.w); if (!W.length || L.length < 3) return null; const m = Math.max(2, Math.min(S.cfg.min, L.length - 1)), c = [];
-  S.traits.forEach((t, k) => { const A = L.filter(p => p.tr.includes(k)), B = L.filter(p => !p.tr.includes(k)); if (!A.length || !B.length) return; if (A.length >= m && A.some(p => p.w)) c.push({ x: `Mindestens ein Wolf hat dieses Merkmal: ${t}.`, i: ids(A) }); if (B.length >= m && B.some(p => p.w)) c.push({ x: `Mindestens ein Wolf hat dieses Merkmal nicht: ${t}.`, i: ids(B) }); });
-  const g = [rnd(W)]; g.push(...shuf(L.filter(p => p !== g[0])).slice(0, m - 1)); const G = S.P.filter(p => g.includes(p)); c.push({ x: `Unter diesen Personen ist mindestens ein Wolf: ${list(G.map(p => p.n))}.`, i: ids(G) });
-  const f = c.filter(x => !S.clues.some(y => y.x === x.x)), x = rnd(f.length ? f : c); S.clues.push(x); return x;
+  const old = x => S.clues.some(y => y.x === x), add = (g, A, x) => { if (A.length >= m && A.length < L.length && A.some(p => p.w) && !old(x)) (c[g] ||= []).push({ x, i: ids(A) }); };
+  fragen(S.cfg.joker).forEach((f, g) => {
+    const K = L.filter(p => p.an?.[f.k]?.length), A = f.o.map((_, i) => K.filter(p => p.an[f.k].includes(i))), t = x => `${f.s} Mindestens ein Wolf ${f.v} ${x}.`;
+    if (f.k === 'joker') return ['Ja', 'Nein'].forEach((x, i) => add(g, A[i], `„${f.q}“ Mindestens ein Wolf hat mit ${x} geantwortet.`));
+    f.o.forEach((o, i) => { if (!o[1] || !A[i].length) return; add(g, A[i], t(o[1])); add(g, K.filter(p => !A[i].includes(p)), t(o[2]));
+      if (!f.m && A[i].length < m) for (let j = i + 1; j < f.o.length; j++) if (A[j].length && A[j].length < m) add(g, [...A[i], ...A[j]], t(o[1] + ' oder ' + f.o[j][1])); });
+  });
+  const G = c.filter(Boolean); let x;
+  if (G.length && Math.random() < .8) x = rnd(rnd(G));
+  else { const a = rnd(W), g = [a, ...shuf(L.filter(p => p !== a)).slice(0, m - 1)], q = S.P.filter(p => g.includes(p)); x = { x: `Unter diesen Personen ist mindestens ein Wolf: ${list(q.map(p => p.n))}.`, i: ids(q) }; }
+  S.clues.push(x); return x;
 }
 function secret(S, truth, me) {
   const L = live(S).filter(p => p !== me), plain = L.filter(p => p.r === 'dorf' && !p.w), odd = L.filter(p => !plain.includes(p));
@@ -374,7 +392,8 @@ export const deathText = (S, p) => p.death ? `${p.death.day ? 'Tag' : 'Nacht'} $
 
 /* ---------- Aktionen ---------- */
 function next(S, force) {
-  if (S.ph === 'lobby') return start(S);
+  if (S.ph === 'lobby') return lobbyDone(S, force);
+  if (S.ph === 'check') { if (waiting(S).length && !force) err('Es haben noch nicht alle bestätigt.'); return start(S); }
   if (S.ph === 'roles') { if (waiting(S).length && !force) err('Es haben noch nicht alle ihre Karte bestätigt.'); return night(S); }
   if (S.ph === 'night') { if (S.st < 4) { if (!force) err('Es fehlen noch Antworten.'); if (S.st === 1) autoWolves(S); return closeStep(S); } return dawn(S); }
   if (S.ph === 'end') { S.ph = 'credits'; return; }
@@ -402,7 +421,7 @@ export function hostAct(S, m) {
       if (['empfohlen', 'gemischt', 'selbst'].includes(c.mode)) C.mode = c.mode; if ('wolves' in c) C.wolves = Math.max(0, Math.min(6, +c.wolves || 0)); if ('specials' in c) C.specials = c.specials == null ? null : Math.max(0, Math.min(16, +c.specials || 0));
       if (c.roles) { C.roles = {}; for (const k in c.roles) if (R[k] && +c.roles[k] > 0) C.roles[k] = Math.min(6, Math.floor(+c.roles[k])); }
       if (c.weights) for (const k in c.weights) if (R[k]) C.weights[k] = [0, 1, 2, 4, 9].includes(+c.weights[k]) ? +c.weights[k] : 2;
-      if (Array.isArray(c.traits) && S.ph === 'lobby') { const t = c.traits.map(x => String(x).replace(/[<>]/g, '').trim().slice(0, 24)).filter(Boolean).slice(0, 14); const old = S.traits; S.P.forEach(p => p.tr = p.tr.map(k => t.indexOf(old[k])).filter(k => k >= 0)); S.traits = t; } return;
+      if ('joker' in c && S.ph === 'lobby') { const x = String(c.joker || '').replace(/[<>]/g, '').trim().slice(0, 80); if (x !== C.joker) { C.joker = x; S.P.forEach(p => p.an && delete p.an.joker); } } return;
     }
     case 'order': if (S.ph !== 'lobby') return; if (Array.isArray(m.ids)) S.P.sort((a, b) => m.ids.indexOf(a.id) - m.ids.indexOf(b.id)); return;
     case 'kick': if (S.ph !== 'lobby') err('Das geht nur vor dem Start.'); S.P = S.P.filter(p => p.id !== m.id); return;
@@ -416,7 +435,7 @@ export function hostAct(S, m) {
     case 'claim': { const c = S.claims.find(c => c.id === m.id && c.k === m.k); if (c && m.ok) get(S, c.id).tok = c.tok; S.claims = S.claims.filter(x => x !== c); return; }
     case 'duck': S.duck = !!m.on; return;
     case 'quip': S.quip = say(S, m.x === 'joke' ? 'joke' : m.x === 'long' ? 'q_long' : 'q_silent'); return;
-    case 'again': S.P = S.P.map(p => ({ id: p.id, tok: p.tok, n: p.n, tr: p.tr, ph: p.ph })); S.ph = 'lobby'; S.sub = ''; S.round = 0; S.won = null; S.done = {}; S.hid = []; S.say = null; S.quip = null; return;
+    case 'again': S.P = S.P.map(p => ({ id: p.id, tok: p.tok, n: p.n, an: p.an, ph: p.ph })); S.ph = 'lobby'; S.sub = ''; S.round = 0; S.won = null; S.done = {}; S.hid = []; S.say = null; S.quip = null; return;
   }
   err('Unbekannte Aktion.');
 }
@@ -424,11 +443,13 @@ export function join(S, m, tok) {
   const n = cleanName(m.n); if (!n) err('Bitte gib einen Namen ein.'); const same = S.P.find(p => p.n.toLowerCase() === n.toLowerCase());
   if (S.ph !== 'lobby') { if (!same) err('Das Spiel läuft schon. Gib deinen bisherigen Namen ein, um zurückzukommen.'); if (!S.claims.some(c => c.tok === tok)) S.claims = [...S.claims, { id: same.id, k: Math.random().toString(36).slice(2, 8), tok, n: same.n }].slice(-6); return null; }
   if (same) err('Diesen Namen gibt es schon.'); if (S.P.length >= 20) err('Das Spiel ist voll.');
-  const p = { id: 'p' + (++S.seq), tok, n, tr: [], ph: 0 }; S.P.push(p); return p;
+  const p = { id: 'p' + (++S.seq), tok, n, an: {}, ph: 0 }; S.P.push(p); return p;
 }
 export function playerAct(S, p, m) {
   switch (m.do) {
-    case 'me': if (S.ph !== 'lobby') return; if (Array.isArray(m.tr)) p.tr = [...new Set(m.tr.map(Number))].filter(k => k >= 0 && k < S.traits.length); if (m.n) { const n = cleanName(m.n); if (n && !S.P.some(q => q !== p && q.n.toLowerCase() === n.toLowerCase())) p.n = n; } return;
+    case 'me': if (!['lobby', 'check'].includes(S.ph)) return; if (m.an) setAn(S, p, m.an); if (m.n && S.ph === 'lobby') { const n = cleanName(m.n); if (n && !S.P.some(q => q !== p && q.n.toLowerCase() === n.toLowerCase())) p.n = n; } return;
+    case 'checked': if (S.ph === 'check') { S.done[p.id] = 1; delete S.flags[p.id]; } return;
+    case 'flag': if (S.ph === 'check' && m.id !== p.id && get(S, m.id)) { S.flags[m.id] = 1; delete S.done[m.id]; } return;
     case 'leave': if (S.ph === 'lobby') S.P = S.P.filter(q => q !== p); return;
     case 'act': return submit(S, p, m.key, m.f);
     case 'draft': if (S.ph === 'night' && S.st === 1 && p.w && p.alive && get(S, m.id) && !get(S, m.id).w) S.draft[p.id] = m.id; return;
@@ -445,23 +466,24 @@ export function playerAct(S, p, m) {
 
 /* ---------- Ansichten: hier wird entschieden, wer was sehen darf ---------- */
 export function view(S, who, p) {
-  const over = ['end', 'credits'].includes(S.ph), run = !['lobby'].includes(S.ph), st = S.cfg.style, host = who === 'host';
+  const over = ['end', 'credits'].includes(S.ph), run = !['lobby', 'check'].includes(S.ph), st = S.cfg.style, host = who === 'host';
   const nightHid = S.ph === 'night' ? S.hid : [];
   const V = {
-    v: S.v, now: Date.now(), code: S.code, who, ph: S.ph, st: S.st, sub: S.sub, round: S.round, style: st, traits: S.traits, duck: !!S.duck, tm: S.tm,
-    P: S.P.map(q => { const dead = run && !q.alive && !nightHid.includes(q.id), o = { id: q.id, n: q.n, ph: q.ph || 0, alive: !dead }; if (dead || over) { o.r = q.r; o.was = q.was; o.w = q.w; } if (over) { o.r0 = q.r0; o.end = deathText(S, q); o.log = q.log; o.love = q.love; } if (S.ph === 'lobby' || host) o.tr = q.tr; return o; }),
-    cap: S.ph === 'night' && S.succ ? S.succ : S.cap, n: run && !over ? { wait: waiting(S).length, all: S.ph === 'roles' ? S.P.length : seen(S).length } : null,
+    v: S.v, now: Date.now(), code: S.code, who, ph: S.ph, st: S.st, sub: S.sub, round: S.round, style: st, joker: S.cfg.joker || '', duck: !!S.duck, tm: S.tm,
+    P: S.P.map(q => { const dead = run && !q.alive && !nightHid.includes(q.id), o = { id: q.id, n: q.n, ph: q.ph || 0, alive: !dead }; if (dead || over) { o.r = q.r; o.was = q.was; o.w = q.w; } if (over) { o.r0 = q.r0; o.end = deathText(S, q); o.log = q.log; o.love = q.love; } if (S.ph === 'lobby' || S.ph === 'check' || host) o.an = q.an; return o; }),
+    cap: S.ph === 'night' && S.succ ? S.succ : S.cap, n: S.ph === 'check' || (run && !over) ? { wait: waiting(S).length, all: run && S.ph !== 'roles' ? seen(S).length : S.P.length } : null,
   };
   if (S.ph === 'day') Object.assign(V, { fresh: S.fresh, clue: S.clue?.x || null, texts: S.texts, book: S.sub === 'dawn' ? S.book : null, bear: S.sub === 'dawn' && S.bear, sus: S.sub === 'dawn' ? S.sus : null, trust: S.sub === 'dawn' ? S.trust : null, acc: S.acc, di: S.di, ev: S.ev, word: S.ghost.word, shot: S.shots[0] || null, succ: S.succ });
   if (S.ph === 'day' && ['count', 'dusk'].includes(S.sub) && S.res) V.res = S.ev === 'nebel' ? { t: S.res.t, tie: S.res.tie, at: S.res.at, fog: 1 } : S.res;
   if (over) { V.won = S.won; V.titles = S.titles; }
   if (who === 'board' || host) { V.say = S.ph === 'night' || S.ph === 'roles' ? (host ? S.say : S.ph === 'roles' ? S.say : null) : S.say; V.quip = S.quip; }
   if (host) {
-    V.cfg = S.cfg; V.claims = S.claims.map(c => ({ id: c.id, k: c.k, n: c.n })); V.waitFor = run && !over ? waiting(S).map(q => q.id) : [];
+    V.cfg = S.cfg; V.claims = S.claims.map(c => ({ id: c.id, k: c.k, n: c.n })); V.waitFor = V.n ? waiting(S).map(q => q.id) : []; V.flags = S.flags;
     if (run) { V.sec = Object.fromEntries(S.P.map(q => [q.id, { r: q.r, was: q.was, w: q.w, love: q.love, charm: q.charm, model: q.model, alive: q.alive }])); V.force = S.force; V.ghost = S.ghost; V.env = S.env; V.hid = S.hid; V.powerless = S.powerless; if (S.ph === 'day') V.win = !S.shots.length && !S.succ && ['dawn', 'dusk'].includes(S.sub) ? winner(S) : null; }
   }
   if (p) {
-    V.me = { id: p.id, n: p.n, tr: p.tr, ph: p.ph || 0, alive: !run || p.alive || nightHid.includes(p.id) };
+    if (S.ph === 'check') { V.done = !!S.done[p.id]; V.flag = !!S.flags[p.id]; }
+    V.me = { id: p.id, n: p.n, an: p.an || {}, ph: p.ph || 0, alive: !run || p.alive || nightHid.includes(p.id) };
     if (run) {
       Object.assign(V.me, { r: p.r, was: p.was, w: p.w, info: p.info, news: p.news.slice(-12), love: p.love, log: over ? p.log : null, model: p.model, charm: p.charm });
       V.task = task(S, p); V.done = !!S.done[p.id]; V.env = V.me.alive && ((S.ph === 'night' && S.st >= 3) || S.ph === 'day') ? S.env?.[p.id] || null : null;
