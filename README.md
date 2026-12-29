@@ -24,7 +24,7 @@ Partyspiel für 5 bis 20 Personen im selben Raum: Jeder spielt am eigenen Handy,
 | `config.js` | Adresse des Supabase-Projekts |
 | `supabase/` | Serverfunktion und Datenbank |
 
-**Wichtig:** `engine.js`, `texte.js`, `fragen.js` und `bots.js` liegen doppelt vor. Nach einer Änderung müssen sie auch nach `supabase/functions/spiel/` kopiert und die Serverfunktion `spiel` neu veröffentlicht werden.
+**Wichtig:** `engine.js`, `texte.js`, `fragen.js` und `bots.js` laufen auch auf dem Server. Nach einer Änderung müssen sie nach `supabase/functions/spiel/` kopiert und die Serverfunktion `spiel` neu veröffentlicht werden. Online liegt sie zu einer Datei zusammengefasst: `npx esbuild supabase/functions/spiel/index.ts --bundle --format=esm --minify --charset=utf8 '--external:npm:*' --outfile=index.ts`.
 
 ## Datenschutz
 

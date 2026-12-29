@@ -32,14 +32,15 @@ const SATZ = ['Ich habe {a} im Verdacht. Nur so ein Gefühl.', '{a} ist mir heut
 const PASS = ['Ich habe geschlafen wie ein Stein. Ehrlich.', 'Ich bin nur ein einfacher Dorfbewohner.', 'Ich weiß etwas, aber ich sage noch nichts.', 'Ich war es nicht. Das wollte ich nur kurz sagen.'];
 export function runBots(S) {
   for (let g = 0; g < 400; g++) {
-    if (S.ph === 'check') { S.P.forEach(p => { if (p.bot) { S.done[p.id] = 1; delete S.flags[p.id]; } }); return; }
+    if (S.ph === 'check') { S.P.forEach(p => { if (p.bot || p.man) { S.done[p.id] = 1; delete S.flags[p.id]; } }); return; }
     if (!['roles', 'night', 'day'].includes(S.ph)) return;
+    if (S.ph === 'roles') S.P.forEach(p => { if (p.man) S.done[p.id] = 1; });
     const p = S.P.find(p => p.bot && task(S, p)); if (!p) break; bot(S, p);
   }
   if (S.ph !== 'day') { S.said = null; return; }
   if (S.sub === 'talk' && !S.said) S.said = shuf(S.P.filter(p => p.bot && p.alive)).slice(0, 5).map(p => {
     if (Math.random() < .25) return { id: p.id, x: rnd(PASS) };
     const o = S.P.filter(q => q.alive && q !== p && !(p.w && q.w)).map(q => [q, score(S, q.id)]).sort((a, b) => b[1] - a[1]).map(x => x[0]); if (o.length < 2) return { id: p.id, x: rnd(PASS) };
-    return { id: p.id, x: rnd(SATZ).replaceAll('{a}', o[0].n).replaceAll('{b}', o.at(-1).n) };
+    return { id: p.id, x: rnd(SATZ.filter(x => S.clue || !x.includes('Spur'))).replaceAll('{a}', o[0].n).replaceAll('{b}', o.at(-1).n) };
   });
 }

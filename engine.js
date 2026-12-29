@@ -39,6 +39,8 @@ const seen = S => S.P.filter(p => p.alive || S.hid.includes(p.id)); // was der T
 const err = m => { throw new Error('!' + m); };
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' und ' + a.at(-1);
 const listO = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' oder ' + a.at(-1);
+const an = (S, k) => S.cfg.opt[k] !== 0;
+const hv = S => S.cfg.vote === 'hand';
 const kl = S => S.cfg.play === 'klassisch';
 const fam = S => S.cfg.style === 'familie';
 const news = (p, S, x) => p.news.push({ rd: S.round, x });
@@ -84,14 +86,14 @@ export function deal(cfg, n) {
 export const newGame = (code, host) => ({
   v: 0, code, host, ph: 'lobby', st: 0, sub: '', round: 0, seq: 0, P: [], claims: [], hid: [], done: {}, A: {}, draft: {},
   flags: {},
-  cfg: { play: 'handy', style: 'erwachsene', mode: 'empfohlen', roles: { wolf: 2, seher: 1, hexe: 1 }, weights: { weiss: 1, engel: 1, floete: 1, alte: 1, boese: 1, maedchen: 1, hund: 1 }, wolves: 0, specials: null, min: 4, disc: 180, joker: '', opt: { check: 1, env: 1, auf: 1, start: 1, rolle: 1, falsch: 0, nebel: 0, sturm: 0, serum: 0, faehrte: 0, hauptmann: 0 }, links: { day: '', night: '' } },
+  cfg: { play: 'klassisch', vote: 'handy', style: 'erwachsene', mode: 'empfohlen', roles: { wolf: 2, seher: 1, hexe: 1 }, weights: { weiss: 1, engel: 1, floete: 1, alte: 1, boese: 1, maedchen: 1, hund: 1 }, wolves: 0, specials: null, min: 4, disc: 180, joker: '', opt: { check: 1, story: 0, tot: 1, spur: 1, tipps: 1, geist: 1, auf: 1, start: 1, rolle: 1, falsch: 0, nebel: 0, sturm: 0, serum: 0, faehrte: 0, hauptmann: 0 }, links: { day: '', night: '' } },
 });
 const cleanName = x => String(x ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
 
 function lobbyDone(S, force) {
   const n = S.P.length; if (n < 5) err('Es braucht mindestens 5 Personen.'); if (n > 20) err('Höchstens 20 Personen.'); deal(S.cfg, n);
-  const f = S.P.filter(p => anzahl(p.an, S.cfg.joker) < MIN); if (f.length && !force) err(`Noch nicht fertig beschrieben: ${list(f.map(p => p.n))}.`);
-  if (S.cfg.opt.check) { S.ph = 'check'; S.done = {}; S.flags = {}; } else start(S);
+  const f = an(S, 'spur') ? S.P.filter(p => !p.man && anzahl(p.an, S.cfg.joker) < MIN) : []; if (f.length && !force) err(`Noch nicht fertig beschrieben: ${list(f.map(p => p.n))}.`);
+  if (S.cfg.opt.check && an(S, 'spur')) { S.ph = 'check'; S.done = {}; S.flags = {}; } else start(S);
 }
 function setAn(S, p, an) {
   const o = {}; for (const f of fragen(S.cfg.joker)) { const x = an?.[f.k]; if (!Array.isArray(x)) continue; let v = [...new Set(x.map(Number))].filter(i => Number.isInteger(i) && i >= 0 && i < f.o.length); if (!f.m) v = v.slice(0, 1); else if (v.includes(f.o.length - 1)) v = [f.o.length - 1]; if (v.length) o[f.k] = v; } p.an = o;
@@ -125,7 +127,7 @@ export function task(S, p, raw) {
   if (S.ph === 'day') {
     if (S.shots[0] === p.id) return { key: 'shot', title: 'Dein letzter Schuss', text: 'Wen nimmst du mit?', ok: 'Schießen', f: [pick('x', '', ids(live(S)))] };
     if (!S.shots.length && S.succ === p.id) return { key: 'succ', title: 'Dein Nachfolger', text: 'Wer wird der neue Hauptmann?', ok: 'Ernennen', f: [pick('x', '', ids(live(S)))] };
-    if (!p.alive || S.done[p.id]) return null;
+    if (!p.alive || S.done[p.id] || hv(S)) return null;
     if (S.sub === 'elect') return { key: 'elect', title: 'Wer soll Hauptmann sein?', text: 'Seine Stimme zählt doppelt, und bei Gleichstand entscheidet er.', ok: 'Wählen', f: [pick('x', '', ids(live(S)))] };
     if (S.sub === 'accuse') return { key: 'accuse', title: 'Wen zeigst du an?', text: 'Die zwei Meistgenannten müssen sich verteidigen.', ok: 'Anzeigen', f: [pick('x', '', oi)] };
     if (S.sub === 'vote') return { key: 'vote', title: 'Wer muss gehen?', text: 'Ohne Auswahl enthältst du dich.', ok: 'Abstimmen', f: [pick('x', '', oi, 0)] };
@@ -311,12 +313,12 @@ function end2(S) {
   const L = live(S);
   // Umschläge
   const good = L.filter(p => !p.w), lo = Math.min(...good.map(p => p.tips)), who = good.length ? rnd(good.filter(p => p.tips === lo)) : null, bl = rnd(L.filter(p => p.w));
-  before.forEach(p => { S.env[p.id] = { k: 'leer', x: 'Kein Auftrag heute Nacht. Tu ruhig so, als hättest du einen.' }; });
+  before.forEach(p => { S.env[p.id] = { k: 'leer', x: S.cfg.opt.auf ? 'Kein Auftrag heute Nacht. Tu ruhig so, als hättest du einen.' : 'Heute Nacht liegt nichts für dich bereit.' }; });
   const F = S.force; if (F && get(S, F.id).alive) S.env[F.id] = { k: 'zwang', x: `Du musst morgen glaubhaft behaupten, die Rolle ${roleName(F.r, S.cfg.style)} zu haben. Gibst du dir keine Mühe, darf der Erzähler dich ausscheiden lassen.` };
   L.forEach(p => {
-    if (S.env[p.id].k === 'zwang' || (kl(S) && !S.cfg.opt.env)) return;
-    if (p === who) { p.tips++; S.env[p.id] = { k: 'tip', x: secret(S, !(S.cfg.opt.falsch && Math.random() < .25), p) }; }
-    else if (p === bl) S.env[p.id] = { k: 'bluff', x: secret(S, false, p) };
+    if (S.env[p.id].k === 'zwang') return;
+    if (p === who && an(S, 'tipps')) { p.tips++; S.env[p.id] = { k: 'tip', x: secret(S, !(S.cfg.opt.falsch && Math.random() < .25), p) }; }
+    else if (p === bl && an(S, 'tipps')) S.env[p.id] = { k: 'bluff', x: secret(S, false, p) };
     else if (S.cfg.opt.auf && Math.random() < .75) { const x = mission(S, p); if (x) { S.env[p.id] = { k: 'auf', x }; p.log.push({ rd: S.round, x, ok: null }); } }
   });
   if (ser) { const t = get(S, ser.t), a = ser.q === 0 ? !!(wasW.has(t.id) || N.out[t.id]) : ser.q === 1 ? S.env[t.id].k === 'auf' : S.env[t.id].k === 'tip'; news(get(S, ser.p), S, `Wahrheitsserum für ${t.n}: „${SERUM[ser.q]}“ Antwort: ${a ? 'Ja.' : 'Nein.'}`); news(t, S, `Jemand hat dir Wahrheitsserum gegeben und erfahren: „${SERUM[ser.q]}“ ${a ? 'Ja.' : 'Nein.'}`); }
@@ -377,7 +379,7 @@ function dawn(S) {
   S.quip = S.round === 1 && n === 1 ? say(S, 'q_first', { a: f[0].n }) : n > 1 ? say(S, 'q_many') : n === 0 ? say(S, 'q_none') : null;
   const nw = f.find(p => p.book.length); S.book = nw ? { n: nw.n, x: nw.book } : null;
   const b = S.P.find(p => p.alive && p.r === 'baer' && !p.w); if (b && !S.powerless && live(S).length > 2) { const g = ring(S, b); S.bear = g[0].w || g[2].w; if (S.bear) S.texts.push(say(S, 'bear')); }
-  S.clue = clue(S);
+  S.clue = an(S, 'spur') ? clue(S) : null;
 }
 function talk(S) { S.sub = 'talk'; const o = S.cfg.opt, e = []; if (o.nebel) e.push('nebel'); if (o.sturm && S.cfg.disc) e.push('sturm'); S.ev = e.length && Math.random() < .35 ? rnd(e) : null; timer(S, S.ev === 'sturm' ? Math.min(120, S.cfg.disc) : S.cfg.disc, false); S.quip = null; S.say = null; }
 function count(S) {
@@ -392,6 +394,7 @@ function dusk(S, id, cause) {
   S.sub = 'dusk'; S.fresh = []; S.tm = null; reset(S); S.texts = [];
   if (!id) { S.say = say(S, 'nobody'); S.quip = null; return; }
   const p = get(S, id), alt = p.r === 'alte' && !p.w && !S.powerless, w = p.w; kill(S, p, cause, null);
+  if (!an(S, 'tot')) { S.say = S.quip = null; return release(S); }
   S.say = say(S, w ? 'wolfout' : 'innocent', { a: p.n }); S.quip = alt ? say(S, 'q_old') : say(S, w ? 'q_wolf' : 'q_inno'); release(S);
 }
 
@@ -407,14 +410,14 @@ export function winner(S) {
 function finish(S, w) {
   S.ph = 'end'; S.sub = ''; S.won = w; S.tm = null; S.hid = []; S.say = say(S, 'win_' + w); S.quip = null; reset(S);
   const cnt = (a, f) => a.filter(f).length, T = [], best = (n, d, L, sc, min = 0.01) => { const x = L.map(p => [p, sc(p)]).filter(y => y[1] >= min).sort((a, b) => b[1] - a[1])[0]; if (x) T.push({ t: n, id: x[0].id, d: d(x[1]) }); };
-  const nights = p => p.death ? Math.max(1, p.death.rd - (p.death.day ? 0 : 1)) : S.round, sus = p => cnt(S.sl, s => s.t === p.id);
-  best('Bester Lügner', () => 'Als Wolf kaum verdächtigt', S.P.filter(p => R[p.r0].w), p => 100 - sus(p) / nights(p));
+  const nights = p => p.death ? Math.max(1, p.death.rd - (p.death.day ? 0 : 1)) : S.round, sus = p => cnt(S.sl, s => s.t === p.id) + cnt(S.vl, v => v.t === p.id);
+  if (S.sl.length + S.vl.length) best('Bester Lügner', () => 'Als Wolf kaum verdächtigt', S.P.filter(p => R[p.r0].w), p => 100 - sus(p) / nights(p));
   best('Ewiger Sündenbock', x => `Unschuldig und ${x}-mal verdächtigt`, S.P.filter(p => !p.w && !p.was), sus);
   best('Spürnase', x => `${Math.round(x * 100)} % der Stimmen trafen Wölfe`, S.P.filter(p => !p.w && cnt(S.vl, v => v.f === p.id) >= 2), p => cnt(S.vl, v => v.f === p.id && v.w) / cnt(S.vl, v => v.f === p.id));
   best('Fähnchen im Wind', x => `${x}-mal den Verdacht gewechselt`, S.P, p => { const a = S.sl.filter(s => s.f === p.id); return a.filter((s, i) => i && a[i - 1].t !== s.t).length; }, 1);
   best('Bester Schauspieler', x => `${x} ${x === 1 ? 'Auftrag' : 'Aufträge'} geschafft`, S.P, p => cnt(p.log, l => l.ok), 1);
   best('Pokerface', x => `${x}-mal als bester Lügner genannt`, S.P, p => cnt(S.ll, x => x === p.id), 1);
-  S.titles = T;
+  S.titles = T; S.stat = Object.fromEntries(S.P.map(p => [p.id, { sus: sus(p), st: cnt(S.vl, v => v.f === p.id), tr: cnt(S.vl, v => v.f === p.id && v.w), auf: cnt(p.log, l => l.ok), aufg: p.log.length, n: p.death ? nights(p) : S.round }]));
 }
 const CAUSE = { wolf: ['gefressen', 'verschwunden'], besuch: ['zur falschen Zeit bei {b}', 'zur falschen Zeit bei {b}'], gift: ['vergiftet von {b}', 'von {b} in Tiefschlaf versetzt'], weiss: ['vom Weißen Werwolf {b} getötet', 'vom Weißen Werwolf {b} verjagt'], rost: ['an der rostigen Klinge von {b}', 'an der rostigen Klinge von {b}'], dorf: ['vom Dorf hingerichtet', 'vom Dorf verbannt'], jaeger: ['vom letzten Schuss von {b}', 'von {b} mitgenommen'], liebe: ['an gebrochenem Herzen, wegen {b}', 'aus Liebe zu {b} gegangen'], zwang: ['weil die Rolle nicht überzeugte', 'weil die Rolle nicht überzeugte'] };
 export const deathText = (S, p) => p.death ? `${p.death.day ? 'Tag' : 'Nacht'} ${p.death.rd}: ${CAUSE[p.death.cause][fam(S) ? 1 : 0].replace('{b}', nm(S, p.death.by))}` : 'Hat überlebt';
@@ -445,7 +448,7 @@ export function hostAct(S, m) {
   switch (m.do) {
     case 'cfg': {
       const c = m.cfg || {}, C = S.cfg;
-      if (['erwachsene', 'familie'].includes(c.style)) C.style = c.style; if (['handy', 'klassisch'].includes(c.play) && S.ph === 'lobby') C.play = c.play; if (c.links) C.links = { day: String(c.links.day || '').slice(0, 200), night: String(c.links.night || '').slice(0, 200) }; if ('disc' in c) C.disc = +c.disc === 0 ? 0 : Math.max(30, Math.min(900, +c.disc || 180));
+      if (['erwachsene', 'familie'].includes(c.style)) C.style = c.style; if (S.ph === 'lobby') { if (['handy', 'klassisch'].includes(c.play)) C.play = c.play; if (['hand', 'handy'].includes(c.vote)) C.vote = c.vote; } if (c.links) C.links = { day: String(c.links.day || '').slice(0, 200), night: String(c.links.night || '').slice(0, 200) }; if ('disc' in c) C.disc = +c.disc === 0 ? 0 : Math.max(30, Math.min(900, +c.disc || 180));
       if (c.min) C.min = Math.max(2, Math.min(8, +c.min || 4)); if (c.opt) for (const k in C.opt) if (k in c.opt) C.opt[k] = c.opt[k] ? 1 : 0;
       if (['empfohlen', 'gemischt', 'selbst'].includes(c.mode)) C.mode = c.mode; if ('wolves' in c) C.wolves = Math.max(0, Math.min(6, +c.wolves || 0)); if ('specials' in c) C.specials = c.specials == null ? null : Math.max(0, Math.min(16, +c.specials || 0));
       if (c.roles) { C.roles = {}; for (const k in c.roles) if (R[k] && +c.roles[k] > 0) C.roles[k] = Math.min(6, Math.floor(+c.roles[k])); }
@@ -454,6 +457,19 @@ export function hostAct(S, m) {
     }
     case 'order': if (S.ph !== 'lobby') return; if (Array.isArray(m.ids)) S.P.sort((a, b) => m.ids.indexOf(a.id) - m.ids.indexOf(b.id)); return;
     case 'kick': if (S.ph !== 'lobby') err('Das geht nur vor dem Start.'); S.P = S.P.filter(p => p.id !== m.id); return;
+    case 'addp': { if (S.ph !== 'lobby') err('Das geht nur vor dem Start.'); const p = join(S, m, null); p.man = 1; return; }
+    case 'for': { const p = get(S, m.id); if (p && (p.man || hv(S))) submit(S, p, m.key, m.f); return; }
+    case 'hand': {
+      if (!hv(S) || S.ph !== 'day' || S.shots.length || S.succ) return; const x = [...new Set(m.x || [])].filter(i => get(S, i)?.alive);
+      if (S.sub === 'elect') { if (!x.length) err('Bitte tippe den Hauptmann an.'); S.cap = x[0]; reset(S); talk(S); }
+      else if (S.sub === 'accuse') { S.acc = x.slice(0, 2); if (S.acc.length) { S.sub = 'defend'; S.di = 0; timer(S, 30, true); } else S.sub = 'vote'; }
+      else if (S.sub === 'vote') { S.res = null; dusk(S, x[0] || null, 'dorf'); } return;
+    }
+    case 'swap': {
+      if (!['lobby', 'end', 'credits'].includes(S.ph)) err('Den Erzähler könnt ihr nur zwischen zwei Runden wechseln.'); const p = get(S, m.id); if (!p?.tok) err('Diese Person braucht ein eigenes Handy.');
+      if (S.ph !== 'lobby') hostAct(S, { do: 'again' }); const q = get(S, m.id), old = S.host, n = cleanName(m.n); if (!n) err('Bitte gib deinen Namen ein.'); if (S.P.some(x => x !== q && x.n.toLowerCase() === n.toLowerCase())) err('Diesen Namen gibt es schon.');
+      S.P.splice(S.P.indexOf(q), 1, { id: 'p' + (++S.seq), tok: old, n, an: {}, ph: 0 }); S.host = q.tok; S.claims = []; return;
+    }
     case 'call': return doCall(S, m.key, m.f);
     case 'next': return next(S, false);
     case 'force': return next(S, true);
@@ -462,10 +478,10 @@ export function hostAct(S, m) {
     case 'doom': if (S.ph === 'day' && S.force && get(S, S.force.id).alive && ['talk', 'accuse', 'defend', 'vote'].includes(S.sub)) { const id = S.force.id; S.force = null; dusk(S, id, 'zwang'); } return;
     case 'word': { const w = S.ghost?.props[m.id]; if (w) w.ok = m.ok ? 1 : -1; return; }
     case 'draw': { const a = Object.values(S.ghost?.props || {}).filter(w => w.ok === 1); if (S.ph !== 'day' || S.ghost.used || !a.length) err('Es gibt noch kein freigegebenes Wort.'); S.ghost.used = true; S.ghost.word = rnd(a).w; return; }
-    case 'claim': { const c = S.claims.find(c => c.id === m.id && c.k === m.k); if (c && m.ok) Object.assign(get(S, c.id), { tok: c.tok, bot: 0 }); S.claims = S.claims.filter(x => x !== c); return; }
+    case 'claim': { const c = S.claims.find(c => c.id === m.id && c.k === m.k); if (c && m.ok) Object.assign(get(S, c.id), { tok: c.tok, bot: 0, man: 0 }); S.claims = S.claims.filter(x => x !== c); return; }
     case 'duck': S.duck = !!m.on; return;
     case 'quip': S.quip = say(S, m.x === 'joke' ? 'joke' : m.x === 'long' ? 'q_long' : 'q_silent'); return;
-    case 'again': S.P = S.P.map(p => ({ id: p.id, tok: p.tok, bot: p.bot, n: p.n, an: p.an, ph: p.ph })); S.ph = 'lobby'; S.sub = ''; S.round = 0; S.won = null; S.done = {}; S.hid = []; S.say = null; S.quip = null; return;
+    case 'again': S.P = S.P.map(p => ({ id: p.id, tok: p.tok, bot: p.bot, man: p.man, n: p.n, an: p.an, ph: p.ph })); S.ph = 'lobby'; S.sub = ''; S.round = 0; S.won = null; S.done = {}; S.hid = []; S.say = null; S.quip = null; return;
   }
   err('Unbekannte Aktion.');
 }
@@ -485,7 +501,7 @@ export function playerAct(S, p, m) {
     case 'draft': if (S.ph === 'night' && S.st === 1 && p.w && p.alive && get(S, m.id) && !get(S, m.id).w) S.draft[p.id] = m.id; return;
     case 'redo': if (S.ph === 'night' && S.st < 3 && S.done[p.id]) { delete S.done[p.id]; delete S.A[p.id]; } return;
     case 'word': {
-      if (!S.ghost || p.alive || S.hid.includes(p.id) || S.ghost.used || !['night', 'day'].includes(S.ph)) return; const w = String(m.w || '').trim();
+      if (!S.ghost || !an(S, 'geist') || p.alive || S.hid.includes(p.id) || S.ghost.used || !['night', 'day'].includes(S.ph)) return; const w = String(m.w || '').trim();
       if (!/^[\p{L}\d-]{2,20}$/u.test(w)) err('Bitte nur ein einziges Wort.'); const l = w.toLowerCase(); if (S.P.some(q => q.n.toLowerCase() === l) || Object.values(R).some(r => [r.n, r.f].some(x => x && x.toLowerCase().split(' ').includes(l) && l.length > 3)) || l === 'wolf') err('Namen und Rollen sind verboten.');
       S.ghost.props[p.id] = { w, ok: 0 }; return;
     }
@@ -499,18 +515,18 @@ export function view(S, who, p) {
   const over = ['end', 'credits'].includes(S.ph), run = !['lobby', 'check'].includes(S.ph), st = S.cfg.style, host = who === 'host';
   const nightHid = S.ph === 'night' ? S.hid : [];
   const V = {
-    v: S.v, now: Date.now(), code: S.code, who, ph: S.ph, st: S.st, sub: S.sub, round: S.round, style: st, joker: S.cfg.joker || '', kl: kl(S), duck: !!S.duck, tm: S.tm,
-    P: S.P.map(q => { const dead = run && !q.alive && !nightHid.includes(q.id), o = { id: q.id, n: q.n, ph: q.ph || 0, alive: !dead, bot: q.bot ? 1 : 0 }; if (dead || over) { o.r = q.r; o.was = q.was; o.w = q.w; } if (over) { o.r0 = q.r0; o.end = deathText(S, q); o.log = q.log; o.love = q.love; } if (S.ph === 'lobby' || S.ph === 'check' || host) o.an = q.an; return o; }),
+    v: S.v, now: Date.now(), code: S.code, who, ph: S.ph, st: S.st, sub: S.sub, round: S.round, style: st, story: !!S.cfg.opt.story, spur: an(S, 'spur'), tot: an(S, 'tot'), hv: hv(S), joker: S.cfg.joker || '', kl: kl(S), duck: !!S.duck, tm: S.tm,
+    P: S.P.map(q => { const dead = run && !q.alive && !nightHid.includes(q.id), o = { id: q.id, n: q.n, ph: q.ph || 0, alive: !dead, bot: q.bot ? 1 : 0, man: q.man ? 1 : 0 }; if (over || (dead && (host || an(S, 'tot')))) { o.r = q.r; o.was = q.was; o.w = q.w; } if (over) { o.r0 = q.r0; o.end = deathText(S, q); o.log = q.log; o.love = q.love; } if (S.ph === 'lobby' || S.ph === 'check' || host) o.an = q.an; return o; }),
     cap: S.ph === 'night' && S.succ ? S.succ : S.cap, n: S.ph === 'check' || (run && !over) ? { wait: waiting(S).length, all: run && S.ph !== 'roles' ? seen(S).length : S.P.length } : null,
   };
-  if (S.ph === 'day') Object.assign(V, { fresh: S.fresh, clue: S.clue?.x || null, texts: S.texts, book: S.sub === 'dawn' ? S.book : null, bear: S.sub === 'dawn' && S.bear, sus: S.sub === 'dawn' ? S.sus : null, trust: S.sub === 'dawn' ? S.trust : null, acc: S.acc, di: S.di, ev: S.ev, said: S.sub === 'dawn' ? null : S.said, word: S.ghost.word, shot: S.shots[0] || null, succ: S.succ });
+  if (S.ph === 'day') Object.assign(V, { fresh: S.fresh, clue: S.clue?.x || null, texts: S.texts, book: S.sub === 'dawn' && (host || an(S, 'tot')) ? S.book : null, bear: S.sub === 'dawn' && S.bear, sus: S.sub === 'dawn' ? S.sus : null, trust: S.sub === 'dawn' ? S.trust : null, acc: S.acc, di: S.di, ev: S.ev, said: S.sub === 'dawn' ? null : S.said, word: S.ghost.word, shot: S.shots[0] || null, succ: S.succ });
   if (S.ph === 'day' && ['count', 'dusk'].includes(S.sub) && S.res) V.res = S.ev === 'nebel' ? { t: S.res.t, tie: S.res.tie, at: S.res.at, fog: 1 } : S.res;
-  if (over) { V.won = S.won; V.titles = S.titles; }
+  if (over) { V.won = S.won; V.titles = S.titles; V.stat = S.stat; }
   if (who === 'board' || host) { V.say = S.ph === 'night' || S.ph === 'roles' ? (host ? S.say : S.ph === 'roles' ? S.say : null) : S.say; V.quip = S.quip; }
   if (host) {
     V.cfg = S.cfg; V.claims = S.claims.map(c => ({ id: c.id, k: c.k, n: c.n })); V.waitFor = V.n ? waiting(S).map(q => q.id) : []; V.flags = S.flags;
     if (kl(S) && S.ph === 'night') { const c = calls(S); V.call = c[0] || null; V.left = c.slice(1).map(x => x.r); V.vic = S.opfer; if (S.st === 2) V.outs = S.P.filter(q => q.w || S.N.out[q.id] || S.A[q.id]?.heal || S.A[q.id]?.gift?.length || S.A[q.id]?.ser?.length || (S.round === 1 && q.r0 === 'amor')).map(q => q.id); V.frame = Object.values(S.A).find(f => f.fr?.length)?.fr[0] || null; V.tell = S.P.filter(q => q.alive || S.hid.includes(q.id)).flatMap(q => q.news.filter(x => x.rd === S.round).map(x => ({ id: q.id, x: x.x }))); }
-    if (run) { V.sec = Object.fromEntries(S.P.map(q => [q.id, { r: q.r, was: q.was, w: q.w, love: q.love, charm: q.charm, model: q.model, alive: q.alive }])); V.force = S.force; V.ghost = S.ghost; V.env = S.env; V.hid = S.hid; V.powerless = S.powerless; if (S.ph === 'day') V.win = !S.shots.length && !S.succ && ['dawn', 'dusk'].includes(S.sub) ? winner(S) : null; }
+    if (run) { V.sec = Object.fromEntries(S.P.map(q => [q.id, { r: q.r, was: q.was, w: q.w, love: q.love, charm: q.charm, model: q.model, alive: q.alive, d: q.death ? deathText(S, q) : '', i: q.info, sis: q.r0 === 'schwester' ? 1 : 0 }])); V.force = S.force; const vi = S.ph === 'night' && S.st < 2 ? Object.entries(S.A).filter(x => x[1].visit?.length).map(x => ({ p: x[0], h: x[1].visit[0] }))[0] : S.N?.visit; V.schlaf = ['night', 'day'].includes(S.ph) ? vi || null : null; const mp = S.ph !== 'roles' && waiting(S).find(q => q.man || hv(S)); if (mp) V.mt = { id: mp.id, t: task(S, mp) }; if (hv(S) && S.ph === 'day' && !S.shots.length && !S.succ && ['elect', 'accuse', 'vote'].includes(S.sub)) V.hand = { f: [pick('x', '', ids(live(S)), 0, S.sub === 'accuse' ? 2 : 1)] }; V.ghost = S.ghost; V.env = S.env; V.hid = S.hid; V.powerless = S.powerless; if (S.ph === 'day') V.win = !S.shots.length && !S.succ && ['dawn', 'dusk'].includes(S.sub) ? winner(S) : null; }
   }
   if (p) {
     if (S.ph === 'check') { V.done = !!S.done[p.id]; V.flag = !!S.flags[p.id]; }
@@ -519,7 +535,7 @@ export function view(S, who, p) {
       Object.assign(V.me, { r: p.r, was: p.was, w: p.w, info: p.info, news: p.news.slice(-12), love: p.love, log: over ? p.log : null, model: p.model, charm: p.charm });
       V.task = task(S, p); V.done = !!S.done[p.id]; V.env = V.me.alive && ((S.ph === 'night' && S.st >= 3) || S.ph === 'day') ? S.env?.[p.id] || null : null;
       if (p.w && S.ph === 'night' && V.me.alive) { V.pack = S.P.filter(q => q.w && q !== p && seen(S).includes(q)).map(q => ({ id: q.id, x: S.st === 1 ? S.A[q.id]?.kill?.[0] || S.draft[q.id] || null : null, ok: !!S.done[q.id] })); }
-      if (!V.me.alive) V.ghost = { can: !S.ghost.used && S.P.filter(q => !q.alive && !nightHid.includes(q.id)).length >= 2 && !over, mine: S.ghost.props[p.id] || null, used: S.ghost.used };
+      if (!V.me.alive) V.ghost = { on: an(S, 'geist'), can: an(S, 'geist') && !S.ghost.used && S.P.filter(q => !q.alive && !nightHid.includes(q.id)).length >= 2 && !over, mine: S.ghost.props[p.id] || null, used: S.ghost.used };
     }
   }
   return V;

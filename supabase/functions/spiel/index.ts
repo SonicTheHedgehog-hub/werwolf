@@ -59,15 +59,15 @@ Deno.serve(async (req) => {
       const own = (S: any) => { if (S.host !== tok) fail('Das darf nur der Erzähler.'); };
       if (m.do === 'close') { const { state: S } = await load(code); own(S); await db.from('games').delete().eq('code', code); ping(code, S.v + 1, true); return json({ closed: 1 }); }
       if (m.do === 'undo') { const { S } = await change(code, (S, row) => { own(S); const pv = [...row.prev], o = pv.pop(); if (!o) fail('Es gibt keinen Schritt zum Zurücknehmen.'); o.P.forEach((p: any) => { const q = S.P.find((x: any) => x.id === p.id); if (q) { p.tok = q.tok; p.ph = q.ph; } }); o.tm = o.tm && { end: null, left: o.tm.left }; return { state: o, prev: pv }; }) as any; return json(show(S, tok, false)); }
-      const { S } = await change(code, (S) => { own(S); m.do === 'bot' ? addBot(S) : hostAct(S, m); }, ['next', 'force', 'skip', 'doom', 'call'].includes(m.do)) as any; return json(show(S, tok, false));
+      const { S } = await change(code, (S) => { own(S); m.do === 'bot' ? addBot(S) : hostAct(S, m); }, ['next', 'force', 'skip', 'doom', 'call', 'hand', 'for'].includes(m.do)) as any; return json(show(S, tok, false));
     }
     const me = (S: any) => S.P.find((p: any) => p.tok === tok) || fail('Du bist in diesem Spiel nicht angemeldet.');
     if (m.a === 'act') { const { S } = await change(code, (S) => { playerAct(S, me(S), m); }) as any; return json(show(S, tok, false)); }
     if (m.a === 'setphoto') {
-      const { state } = await load(code), p = me(state); if (state.ph !== 'lobby') fail('Fotos gehen nur vor dem Start.');
+      const { state } = await load(code), pick = (S: any) => (S.host === tok && m.id ? S.P.find((p: any) => p.id === m.id) || fail('Diese Person gibt es nicht.') : me(S)), p = pick(state); if (state.ph !== 'lobby') fail('Fotos gehen nur vor dem Start.');
       if (m.data) { if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.data) || m.data.length > 70000) fail('Das Foto konnte nicht gelesen werden.'); const { error } = await db.from('photos').upsert({ code, pid: p.id, data: m.data }); if (error) throw error; }
       else await db.from('photos').delete().eq('code', code).eq('pid', p.id);
-      const { S } = await change(code, (S) => { const q = me(S); q.ph = m.data ? (q.phn = (q.phn || 0) + 1) : 0; }) as any; return json(show(S, tok, false));
+      const { S } = await change(code, (S) => { const q = pick(S); q.ph = m.data ? (q.phn = (q.phn || 0) + 1) : 0; }) as any; return json(show(S, tok, false));
     }
     fail('Unbekannte Anfrage.');
   } catch (e) {
