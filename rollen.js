@@ -1,0 +1,26 @@
+// Kartenbilder und Erklärungen, nur für die Anzeige
+export const RD = {
+  wolf: { img: 'Werwolf', d: 'Wähle nachts mit deinem Rudel ein Opfer. Tagsüber darfst du nicht auffallen.' },
+  urwolf: { img: 'Urwolf', d: 'Du jagst mit dem Rudel. Einmal pro Spiel, ab Nacht 2, machst du aus dem Opfer einen neuen Wolf.' },
+  ceren: { img: 'Cerenovus', d: 'Du jagst mit dem Rudel und zwingst jede Nacht jemanden, am nächsten Tag eine fremde Rolle zu spielen.' },
+  boese: { img: 'Grosser-boeser-Wolf', d: 'Du jagst mit dem Rudel und holst dir danach ein zweites Opfer, solange noch kein Wolf ausgeschieden ist.' },
+  weiss: { img: 'Weisser-Werwolf', d: 'Das Rudel hält dich für einen Freund. Jede zweite Nacht darfst du einen Wolf töten. Du gewinnst nur allein.' },
+  dorf: { img: 'Dorfbewohner', d: 'Du hast keine Fähigkeit. Finde die Wölfe und schütze die wichtigen Rollen durch geschicktes Bluffen.' },
+  seher: { img: 'Seherin', d: 'Jede Nacht erfährst du, ob eine Person ein Wolf ist.' },
+  hexe: { img: 'Hexe', d: 'Du hast einen Heiltrank und einen Todestrank, jeweils einmal pro Spiel.' },
+  nutte: { img: 'Nutte', fimg: 'Uebernachtungsgast', d: 'Du schläfst jede Nacht woanders. Zu Hause erwischt dich niemand, beim Opfer oder bei einem Wolf schon.' },
+  nwacht: { img: 'Nachtwaechter', d: 'Du beobachtest jede Nacht ein Haus und erfährst, ob die Person unterwegs war. Scheidest du aus, sehen alle dein Notizbuch.' },
+  baer: { img: 'Baerenfuehrer', d: 'Sitzt direkt neben dir ein Wolf, brummt dein Bär morgens für alle hörbar.' },
+  fuchs: { img: 'Fuchs', d: 'Einmal pro Spiel schnupperst du an einer Person und ihren beiden Nachbarn. Du erfährst, ob ein Wolf dabei ist.' },
+  amor: { img: 'Amor', d: 'In der ersten Nacht verkuppelst du zwei Personen. Danach spielst du wie ein Dorfbewohner.' },
+  ritter: { img: 'Ritter', d: 'Fressen dich die Wölfe, stirbt eine Nacht später der nächste Wolf im Uhrzeigersinn.' },
+  schwester: { img: 'Schwestern', d: 'Du kennst deine Schwester und kannst ihr vertrauen. Jede zweite Nacht könnt ihr euch eine Nachricht schicken.' },
+  kind: { img: 'Wildes-Kind', d: 'Du wählst in Nacht 1 ein Vorbild. Scheidet es aus, wirst du zum Wolf.' },
+  hund: { img: 'Wolfshund', d: 'In Nacht 1 entscheidest du endgültig, ob du zum Dorf oder zu den Wölfen gehörst.' },
+  maedchen: { img: 'Kleines-Maedchen', d: 'Du darfst nachts spähen und siehst zwei Namen, einer davon ist ein Wolf. Manchmal wirst du dabei erwischt.' },
+  alte: { img: 'Der-Alte', d: 'Du überstehst den ersten Angriff der Wölfe. Tötet dich das Dorf, verlieren alle Dorfbewohner ihre Fähigkeiten.' },
+  jaeger: { img: 'Jaeger', d: 'Wenn du ausscheidest, nimmst du jemanden mit.' },
+  floete: { img: 'Floetenspieler', d: 'Jede Nacht verzauberst du zwei Personen. Du gewinnst, sobald alle anderen Lebenden verzaubert sind.' },
+  engel: { img: 'Engel', d: 'Du gewinnst, wenn du in Nacht 1 oder an Tag 1 ausscheidest. Danach bist du ein Dorfbewohner.' },
+};
+export const roleImg = (k, st) => 'karten/' + ((st === 'familie' && RD[k].fimg) || RD[k].img) + '.png';

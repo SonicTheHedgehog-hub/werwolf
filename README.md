@@ -1,0 +1,29 @@
+# Werwolf in Düsterwald
+
+Partyspiel für 5 bis 20 Personen im selben Raum: Jeder spielt am eigenen Handy, ein iPad zeigt das Dorf, einer erzählt.
+
+## So startet ihr
+
+1. Der Erzähler öffnet die Seite am Handy und tippt auf „Ich bin der Erzähler“.
+2. Auf dem iPad die Seite öffnen, den Code eingeben, „Als Dorf-iPad anzeigen“.
+3. Alle anderen scannen den QR-Code.
+
+## Aufbau
+
+| Datei | Zweck |
+| --- | --- |
+| `engine.js` | Alle Spielregeln |
+| `texte.js` | Erzähltexte, Sprüche und Aufträge. Hier könnt ihr eigene ergänzen |
+| `rollen.js` | Kartenbilder und Erklärungen |
+| `app.js`, `style.css` | Die drei Ansichten |
+| `ton.js` | Geräusche und Musik |
+| `bilder.js` | Eigene Dorfbilder für Tag und Nacht eintragen |
+| `sim.js` | Computerspieler für die Balance-Ampel |
+| `config.js` | Adresse des Supabase-Projekts |
+| `supabase/` | Serverfunktion und Datenbank |
+
+**Wichtig:** `engine.js` und `texte.js` liegen doppelt vor. Nach einer Änderung müssen sie auch nach `supabase/functions/spiel/` kopiert und die Serverfunktion `spiel` neu veröffentlicht werden.
+
+## Datenschutz
+
+Rollen verlassen den Server nur für das Gerät, das sie sehen darf. Fotos und Spielstände werden gelöscht, wenn der Erzähler das Spiel beendet, sonst automatisch nach sechs bis sieben Stunden ohne Aktivität.

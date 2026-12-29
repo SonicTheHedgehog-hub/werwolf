@@ -1,0 +1,328 @@
+import { API, KEY } from './config.js';
+import { R, roleName, recommended, wolvesFor } from './engine.js';
+import { RD, roleImg } from './rollen.js';
+import * as T from './ton.js';
+
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('ww-' + k)); localStorage.setItem('ww-' + k, JSON.stringify(v)); } catch { return null; } };
+const token = () => [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
+const base = location.origin + location.pathname.replace(/index\.html$/, '');
+
+let role = null, code = null, tok = null, V = null, off = 0, chan = null, busy = false, gone = false;
+let sel = {}, selKey = '', ui = { roles: false, name: '', photo: null, traits: '' };
+
+/* ---------- Verbindung ---------- */
+async function api(m) {
+  const r = await fetch(API + '/functions/v1/spiel', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ code, tok, ...m }) });
+  const j = await r.json().catch(() => ({ error: 'Keine Verbindung zum Server.' })); if (j.error) throw new Error(j.error); return j;
+}
+function toast(x) { const t = $('#toast'); t.textContent = x; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3200); }
+let syncing = false, again = false;
+async function sync(force) {
+  if (!code || gone) return; if (syncing) { again = true; return; } syncing = true;
+  try { const j = await api({ a: 'view', board: role === 'board', since: force || !V ? undefined : V.v }); if (!j.same) take(j); else off = j.now - Date.now(); }
+  catch (e) { if (/gibt es nicht mehr/.test(e.message)) closed(); else if (!V) { app.innerHTML = `<main><h1>Keine Verbindung</h1><p>${esc(e.message)}</p><div class="row"><button class="go" data-a="retry">Noch einmal</button><button data-a="home">Zum Start</button></div></main>`; } }
+  syncing = false; if (again) { again = false; sync(); }
+}
+function take(j) { if (V && j.v < V.v && j.who === V.who) return; if (j.now) off = j.now - Date.now(); const o = V; V = j; if (o && o.ph !== 'lobby' && j.ph === 'lobby') { credStop(); } render(o); }
+async function send(m) { if (busy) return false; busy = true; app.classList.add('busy'); try { take(await api(m)); return true; } catch (e) { toast(e.message); if (/gibt es nicht mehr/.test(e.message)) closed(); return false; } finally { busy = false; } }
+function closed() { gone = true; T.stop(); clearLast(); app.innerHTML = '<main><h1>Das Spiel ist beendet</h1><p>Alle Fotos und Rollen dieses Spiels wurden gelöscht.</p><div><button class="go" data-a="home">Zum Start</button></div></main>'; }
+let sb = null;
+function connect() {
+  history.replaceState(null, '', base + '?c=' + code + (role === 'board' ? '&t=1' : role === 'host' ? '&h=1' : ''));
+  store('last', { code, role }); gone = false; V = null; sync(true);
+  try { sb = sb || window.supabase.createClient(API, KEY, { auth: { persistSession: false } }); if (chan) sb.removeChannel(chan); chan = sb.channel('g:' + code).on('broadcast', { event: 'v' }, p => p.payload?.closed ? closed() : sync()).subscribe(); } catch { /* Abfrage im Takt reicht als Ersatz */ }
+  navigator.wakeLock?.request('screen').catch(() => {});
+}
+const clearLast = () => { try { localStorage.removeItem('ww-last'); } catch { } };
+setInterval(() => { if (!document.hidden) sync(); }, window.wwTakt || 4000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && code) { sync(); navigator.wakeLock?.request('screen').catch(() => {}); } });
+
+/* ---------- Bilder ---------- */
+const pics = {}, wantPic = new Set();
+function photo(p, cls = 'ph') {
+  const k = code + p.id + '-' + p.ph;
+  if (p.ph && pics[k]) return `<img class="${cls}" src="${pics[k]}" alt="">`;
+  if (p.ph && !wantPic.has(k)) { wantPic.add(k); api({ a: 'photo', id: p.id }).then(j => { if (j.data?.startsWith('data:image/jpeg')) { pics[k] = j.data; render(V); } }).catch(() => wantPic.delete(k)); }
+  const h = [...p.n].reduce((a, c) => a + c.charCodeAt(0), 0) % 6, c = ['#8f3527', '#2f7a72', '#7b5a2a', '#4c4a86', '#3f6b3a', '#7a3c62'][h];
+  return `<svg class="${cls}" viewBox="0 0 60 60" aria-hidden="true"><rect width="60" height="60" fill="${c}"/><path d="M30 12q13 2 12 18 9 14 8 30H10q-1-16 8-30Q17 14 30 12z" fill="#0b1f1b"/><text x="30" y="39" text-anchor="middle" font-size="17" font-weight="800" fill="#f1e6cc" font-family="Alegreya,sans-serif">${esc([...p.n][0]?.toUpperCase())}</text></svg>`;
+}
+const roof = ['#8f3527', '#5a4636', '#2f5d58', '#7b4a2a', '#4e3c5c'];
+const house = i => `<svg viewBox="0 0 120 104" aria-hidden="true"><path d="M84 14h13v28H84z" fill="#4b3a30"/><path d="M18 46h84v58H18z" fill="#e3cfa8"/><path d="M70 46h32v58H70z" fill="#0002"/><path d="M18 50v54M102 50v54M18 101h84" stroke="#3a261b" stroke-width="5"/><path d="M6 52L${i % 2 ? 52 : 60} 6l54 46z" fill="${roof[i % 5]}"/><path d="M${i % 2 ? 52 : 60} 6l54 46H76z" fill="#0003"/></svg>`;
+const scene = d => `<svg class="${d ? 'd' : 'n'}" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="g${+d}" x2="0" y2="1"><stop stop-color="${d ? '#d9745a' : '#061a1c'}"/><stop offset=".75" stop-color="${d ? '#f3c891' : '#1d5650'}"/></linearGradient></defs><rect width="1200" height="800" fill="url(#g${+d})"/><circle cx="${d ? 1050 : 1040}" cy="${d ? 330 : 200}" r="${d ? 74 : 80}" fill="${d ? '#fff0c4' : '#efe4ca'}"/>${d ? '<path d="M120 190q50-34 96-8 54-22 88 18H96q4-10 24-10zM620 120q40-26 78-6 44-16 70 14H600q4-8 20-8z" fill="#fff0c4" opacity=".55"/>' : '<circle cx="1014" cy="174" r="14" fill="#d8ccae"/><circle cx="1066" cy="224" r="20" fill="#d8ccae"/><circle cx="1054" cy="154" r="8" fill="#d8ccae"/>' + Array.from({ length: 46 }, (_, i) => `<circle cx="${(i * 197) % 1200}" cy="${(i * 83) % 400}" r="${1 + i % 3 * .7}" fill="#f1e6cc" opacity="${.35 + i % 4 * .18}"/>`).join('')}<path d="M0 470Q180 340 380 440T780 410t420 50v340H0z" fill="${d ? '#c07a5c' : '#17463f'}"/><path d="M0 560${Array.from({ length: 30 }, (_, i) => `l20-${74 + (i * 37) % 60} 20 ${74 + (i * 37) % 60}`).join('')}V800H0z" fill="${d ? '#6e5a42' : '#0f302b'}"/><path d="M0 610q300-90 620-34t580-30v254H0z" fill="${d ? '#6b7a45' : '#0c2621'}"/><path d="M0 700q360-60 700-14t500-20v134H0z" fill="${d ? '#55673b' : '#081a17'}"/></svg>`;
+function initScene() {
+  $('#scene').innerHTML = scene(false) + scene(true) + '<div class="fog"></div>';
+  // Eigene Gemälde: bilder/dorf-nacht.jpg und bilder/dorf-tag.jpg ersetzen die gezeichnete Szene
+  import('./bilder.js').then(m => { for (const [k, c] of [['nacht', 'n'], ['tag', 'd']]) if (m.BILDER[k]) { const i = new Image(); i.className = c; i.onload = () => $('#scene .' + c)?.replaceWith(i); i.src = m.BILDER[k]; } }).catch(() => {});
+}
+const isDay = () => V && (V.ph === 'day' || (['end', 'credits'].includes(V.ph) && !['wolf', 'weiss', 'floete', 'niemand'].includes(V.won)));
+
+/* ---------- Bausteine ---------- */
+const P = id => V.P.find(p => p.id === id) || { n: '?', id };
+const nm = id => esc(P(id).n), rn = k => esc(roleName(k, V.style)), names = a => (a || []).map(nm).join(', ');
+const F = () => V.style === 'familie';
+const img = (k, cls = 'k') => `<img class="${cls}" src="${roleImg(k, V.style)}" alt="${rn(k)}">`;
+const tog = (a, v, on, l) => `<button data-a="${a}" data-v="${esc(v)}" class="${on ? 'on' : ''}" aria-pressed="${!!on}">${esc(l)}</button>`;
+const face = (p, on, a, badge) => `<button class="face ${on ? 'on' : ''}" data-a="${a}" data-v="${p.id}" aria-pressed="${!!on}">${photo(p)}<b>${esc(p.n)}</b>${badge ? `<i>${badge}</i>` : ''}</button>`;
+function qr(x) { const q = window.qrcode(0, 'M'); q.addData(x); q.make(); return `<div class="qr">${q.createSvgTag({ scalable: true, margin: 0 })}</div>`; }
+const card = (k, id = 'card') => `<button class="card" id="${id}" aria-label="Karte gedrückt halten"><span><img src="karten/Rueckseite.png" alt="" draggable="false"><img class="${R[k].day ? 'hell' : ''}" src="${roleImg(k, V.style)}" alt="${rn(k)}" draggable="false"></span></button>`;
+function clock() { const t = V?.tm; if (!t) return null; const l = Math.max(0, Math.ceil(t.end ? (t.end - Date.now() - off) / 1000 : t.left)); return { l, s: Math.floor(l / 60) + ':' + String(l % 60).padStart(2, '0'), run: !!t.end }; }
+let rang = null;
+setInterval(() => { const c = clock(), e = $('#clock'); if (!c || !e) return; e.textContent = c.s; if (!c.l && c.run && rang !== V.tm.end) { rang = V.tm.end; if (role === 'board') T.gong(); } }, 250);
+const EV = { nebel: ['Nebel', 'Heute bleibt geheim, wer für wen stimmt.'], sturm: ['Sturm', 'Die Diskussion ist heute kürzer.'] };
+
+/* ---------- Zeichnen ---------- */
+const last = {};
+function put(id, html) { const e = document.getElementById(id); if (!e || last[id] === html) return; const f = document.activeElement, fi = f?.id, s = f?.selectionStart; last[id] = html; e.innerHTML = html; if (fi && e.contains(document.getElementById(fi))) { const n = document.getElementById(fi); n.focus(); try { n.setSelectionRange(s, s); } catch { } } }
+function shell(kind, html) { if (app.dataset.k !== kind) { app.dataset.k = kind; for (const k in last) delete last[k]; app.innerHTML = html; scrollTo(0, 0); } }
+function render(o) {
+  if (gone || !V) return;
+  $('#scene').classList.toggle('day', !!isDay()); document.body.classList.toggle('quiet', role !== 'board');
+  if (V.who === 'gast') return guest();
+  if (role === 'board') return board(o); if (V.who === 'host') return host(o); player(o);
+}
+
+/* ---------- Start und Beitritt ---------- */
+function home() {
+  role = code = tok = V = null; gone = false; app.dataset.k = 'home'; history.replaceState(null, '', base); $('#scene').classList.remove('day'); document.body.classList.add('quiet'); const l = store('last');
+  app.innerHTML = `<main><div style="height:8vh"></div><h1>Werwolf in Düsterwald</h1><p>Einer erzählt, ein iPad zeigt das Dorf, alle anderen spielen am eigenen Handy.</p>
+  ${l ? `<div class="pan"><h3>Letztes Spiel: ${esc(l.code)}</h3><div class="row"><button class="go" data-a="resume">Weiterspielen</button></div></div>` : ''}
+  <div class="pan"><h3>Mit Code beitreten</h3><input type="text" id="code" autocapitalize="characters" autocomplete="off" maxlength="6" placeholder="Code, z. B. K7MWQ2" aria-label="Spielcode"><div class="row"><button class="go" data-a="join">Mitspielen</button><button data-a="board">Als Dorf-iPad anzeigen</button></div></div>
+  <div class="pan"><h3>Neues Spiel leiten</h3><p class="soft">Dieses Gerät sieht alle Geheimnisse. Nimm dein Handy, nicht das iPad in der Mitte.</p><div><button data-a="create">Ich bin der Erzähler</button></div></div></main>`;
+}
+function myTok(kind) { const a = store(kind) || {}; if (!a[code]) { a[code] = token(); const k = Object.keys(a); if (k.length > 12) delete a[k[0]]; store(kind, a); } return a[code]; }
+function guest() {
+  const run = V.ph !== 'lobby';
+  shell('gast' + run, `<main><h1>${run ? 'Das Spiel läuft schon' : 'Willkommen in Düsterwald'}</h1><div id="g" style="display:grid;gap:20px"></div></main>`);
+  if (V.pending) return put('g', '<div class="pan"><h3>Einen Moment</h3><p>Der Erzähler muss bestätigen, dass du es bist.</p></div>');
+  put('g', run ? `<p>Warst du schon dabei? Tippe auf deinen Namen. Der Erzähler bestätigt dich dann.</p><div class="chips">${V.names.map(n => `<button data-a="back" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>`
+    : `<div class="pan"><h3>Wie heißt du?</h3><input type="text" id="name" maxlength="16" autocomplete="given-name" aria-label="Dein Name" value="${esc(ui.name)}"><h3>Ein Foto, wenn du magst</h3><div class="row nw">${ui.photo ? `<img class="ph" src="${ui.photo}" alt="Dein Foto">` : ''}<button data-a="snap">${ui.photo ? 'Neues Foto' : 'Foto machen'}</button>${ui.photo ? '<button data-a="nophoto">Ohne Foto</button>' : ''}</div><p class="soft">Nur diese Runde sieht es. Es wird gelöscht, sobald der Erzähler das Spiel beendet, spätestens nach etwa sieben Stunden ohne Aktivität. Bei Kindern entscheiden die Eltern.</p></div><div><button class="go" data-a="enter">Beitreten</button></div>`);
+}
+const fileIn = document.createElement('input'); fileIn.type = 'file'; fileIn.accept = 'image/*'; fileIn.setAttribute('capture', 'user'); fileIn.id = 'cam'; fileIn.hidden = true; document.body.append(fileIn);
+fileIn.onchange = async () => {
+  const f = fileIn.files[0]; fileIn.value = ''; if (!f) return;
+  try { const u = URL.createObjectURL(f), i = new Image(); await new Promise((a, b) => { i.onload = a; i.onerror = b; i.src = u; }); const s = Math.min(i.naturalWidth, i.naturalHeight), c = document.createElement('canvas'); c.width = c.height = 260; c.getContext('2d').drawImage(i, (i.naturalWidth - s) / 2, (i.naturalHeight - s) / 3, s, s, 0, 0, 260, 260); URL.revokeObjectURL(u); ui.photo = c.toDataURL('image/jpeg', .78); if (V?.me) { if (await send({ a: 'setphoto', data: ui.photo })) toast('Foto gespeichert'); } else render(); }
+  catch { toast('Das Foto konnte nicht gelesen werden.'); }
+};
+
+/* ---------- Spieler ---------- */
+function player() {
+  const me = V.me, t = V.task, dead = V.ph !== 'lobby' && !me.alive;
+  const k = t ? t.key + V.round + V.sub : ''; if (k !== selKey) { selKey = k; sel = {}; }
+  const kind = 'me-' + V.ph + (V.ph === 'day' ? V.sub : V.ph === 'night' ? V.st : '') + (dead ? 'x' : '') + (t ? t.key : '') + V.round;
+  shell(kind, '<main><div id="top" style="display:grid;gap:20px"></div><div id="body" style="display:grid;gap:20px"></div></main><div class="bar" id="bar" hidden></div>');
+  const bar = h => { put('bar', h); $('#bar').hidden = !h; }; let top = '', body = '', b = '';
+  if (V.ph === 'lobby') {
+    top = `<div class="row nw">${photo(me)}<div><h1>${esc(me.n)}</h1><p class="soft">${V.P.length} ${V.P.length === 1 ? 'Person ist' : 'Leute sind'} da. Gleich geht es los.</p></div></div>`;
+    body = `<div class="pan"><h3>Was sieht man an dir?</h3><p class="soft">Tippe alles an, was heute stimmt. Daraus entstehen die Spuren am Tatort.</p><div class="chips">${V.traits.map((x, i) => tog('trait', i, me.tr.includes(i), x)).join('')}</div></div><div class="row"><button data-a="snap">${me.ph ? 'Neues Foto' : 'Foto machen'}</button>${me.ph ? '<button data-a="delphoto">Foto löschen</button>' : ''}<button data-a="leave">Spiel verlassen</button></div>`;
+  } else if (V.ph === 'roles') {
+    top = `<h1>Deine Karte</h1><p>Halte die Karte gedrückt. Lässt du los, dreht sie sich wieder um.</p>`;
+    body = `${card(me.r)}<div class="sec pan"><h3>${rn(me.r)}</h3><p>${esc(RD[me.r].d)}</p>${me.info.map(x => `<p><b>${esc(x)}</b></p>`).join('')}</div>`;
+    b = t ? '<button class="go" data-a="ok">Gemerkt</button>' : '<p>Warte auf die anderen. Du kannst die Karte noch einmal ansehen.</p>';
+  } else if (['end', 'credits'].includes(V.ph)) {
+    const w = V.titles.filter(x => x.id === me.id), q = P(me.id);
+    top = `<h1>${esc(winText())}</h1><div class="row nw">${photo(me)}<div><h3>${esc(me.n)}: ${rn(q.r)}${q.was && q.was !== q.r ? ', früher ' + rn(q.was) : ''}</h3><p class="soft">${esc(q.end)}</p></div></div>${w.map(x => `<div class="paper"><small>${esc(x.t)}</small><p>${esc(x.d)}</p></div>`).join('')}`;
+    body = me.log.length ? `<div class="pan"><h3>Deine Aufträge</h3>${me.log.map((l, i) => `<div><p>${esc(l.x)}</p>${l.ok === null ? `<div class="row" style="margin-top:8px"><button class="small" data-a="claim" data-v="${i}-1">Geschafft</button><button class="small" data-a="claim" data-v="${i}-0">Nicht geschafft</button></div>` : `<p class="soft">${l.ok ? 'Geschafft' : 'Nicht geschafft'}</p>`}</div>`).join('')}</div>` : '';
+  } else if (dead && !(t && ['shot', 'succ'].includes(t.key))) {
+    const q = P(me.id); top = `<h1>${F() ? 'Du bist raus' : 'Du bist tot'}</h1><p>Du warst: ${rn(q.r)}. Du darfst zuhören, aber keine Geheimnisse mehr verraten.</p>`;
+    const g = V.ghost; body = `<div class="pan"><h3>Das Geisterwort</h3><p>${g.used ? 'Die Geister haben ihr Wort schon geschickt.' : g.mine && g.mine.ok !== -1 ? `Dein Vorschlag: <b>${esc(g.mine.w)}</b>. ${g.mine.ok === 1 ? 'Er ist freigegeben und kann gezogen werden.' : 'Der Erzähler prüft ihn noch.'}` : !g.can ? 'Sobald mindestens zwei Geister da sind, darfst du ein Wort vorschlagen.' : `${g.mine ? '<b>Dein letztes Wort wurde abgelehnt.</b> ' : ''}Einmal pro Spiel erscheint ein einziges Wort im Dorf. Keine Namen, keine Rollen. Es muss auf mindestens drei Lebende zutreffen, zum Beispiel „Hemd“.`}</p>${g.can ? '<input type="text" id="word" maxlength="20" autocomplete="off" aria-label="Dein Wort"><div><button class="go" data-a="word">Vorschlagen</button></div>' : ''}</div>${last5()}`;
+  } else if (t) {
+    top = (V.ph === 'night' && t.key !== 'n3' && me.news.some(x => x.rd === V.round) ? newsBox() : '') + `<h1>${esc(t.title)}</h1>` + (V.ph === 'night' && t.key !== 'n3' ? `<p>${esc(t.text || RD[me.r].d)}</p>` : t.text ? `<p>${esc(t.text)}</p>` : '');
+    if (t.key === 'n3') { const E = { tip: 'Geheimer Tipp', bluff: 'Falscher Tipp zum Bluffen', auf: 'Geheimer Auftrag', leer: 'Leer', zwang: 'Du stehst unter Zwang' }, H = { tip: 'Geh vorsichtig damit um. Wölfe können Tipps auch erfinden.', bluff: 'Die Aussage stimmt nicht. Verkaufe sie als deinen Tipp, wenn es dir hilft.', auf: 'Gib ihn nie zu. Auch Wölfe bekommen Aufträge.', leer: 'So kann niemand sicher sein, wer wirklich einen Auftrag hat.', zwang: 'Verrate nicht, dass du gezwungen wirst.' }; body = `<div class="paper"><small>${E[t.env.k]}</small><p>${esc(t.env.x)}</p></div><p class="soft">${H[t.env.k]}</p>${newsBox()}`; }
+    else body = fields(t);
+    b = `<button class="go" data-a="submit">${esc(t.ok)}</button>`;
+  } else if (V.ph === 'night') {
+    top = `<h1>${V.st > 3 ? 'Gleich wird es hell' : 'Die Nacht ist still'}</h1><p>${V.st > 3 ? 'Leg das Handy hin und schau ins Dorf.' : `Noch ${V.n.wait} von ${V.n.all} sind beschäftigt. Tu so, als wärst du es auch.`}</p>`;
+    body = (V.st < 3 ? '<div><button data-a="redo">Meine Auswahl ändern</button></div>' : '') + mine();
+  } else {
+    const h = { dawn: ['Guten Morgen', 'Schaut ins Dorf.'], elect: ['Die Wahl läuft', `Es fehlen noch ${V.n.wait}.`], talk: ['Diskutiert!', 'Wer benimmt sich seltsam?'], accuse: ['Das Verhör beginnt', `Es fehlen noch ${V.n.wait}.`], defend: [`${P(V.acc[V.di]).n} hat das Wort`, 'Dreißig Sekunden zur Verteidigung.'], vote: ['Deine Stimme ist drin', `Es fehlen noch ${V.n.wait}.`], count: ['Die Stimmen werden gezählt', 'Schaut ins Dorf.'], dusk: ['Das Urteil ist gefallen', 'Bald wird es wieder dunkel.'] }[V.sub] || ['', ''];
+    top = `<h1>${esc(h[0])}</h1><p>${h[1]}</p>${V.ev && V.sub !== 'dusk' ? `<div class="paper"><small>${EV[V.ev][0]}</small><p>${EV[V.ev][1]}</p></div>` : ''}${V.clue && V.sub !== 'dawn' ? `<div class="paper"><small>Spur am Tatort</small><p>${esc(V.clue)}</p></div>` : ''}${V.word ? `<div class="paper"><small>Das Geisterwort</small><p>${esc(V.word)}</p></div>` : ''}`; body = mine();
+  }
+  put('top', top); put('body', body); bar(b);
+}
+const newsBox = () => { const n = V.me.news.filter(x => x.rd === V.round); return n.length ? `<div class="pan"><h3>Neu heute Nacht</h3>${n.map(x => `<p>${esc(x.x)}</p>`).join('')}</div>` : ''; };
+const last5 = () => V.word ? `<div class="paper"><small>Das Geisterwort</small><p>${esc(V.word)}</p></div>` : '';
+const mine = () => `<div class="pan"><h3>Meine Geheimnisse</h3><p class="soft">Gedrückt halten, um alles zu sehen.</p>${card(V.me.r)}<div class="sec" style="display:grid;gap:10px"><p><b>${rn(V.me.r)}${V.me.was && V.me.was !== V.me.r ? ', früher ' + rn(V.me.was) : ''}${V.me.w && !R[V.me.r].w ? ', jetzt ein Wolf' : ''}.</b> ${esc(RD[V.me.r].d)}</p>${V.env && V.env.k !== 'leer' ? `<p><b>${{ tip: 'Tipp', bluff: 'Falscher Tipp', auf: 'Auftrag', zwang: 'Zwang' }[V.env.k]}:</b> ${esc(V.env.x)}</p>` : ''}${V.me.love ? `<p><b>Liebe:</b> ${nm(V.me.love)}</p>` : ''}${V.me.info.map(x => `<p>${esc(x)}</p>`).join('')}${V.me.news.slice(-6).reverse().map(x => `<p class="soft">Nacht ${x.rd}: ${esc(x.x)}</p>`).join('')}</div></div>`;
+function fields(t) {
+  return t.f.map(f => {
+    const v = sel[f.k]; let h = f.label ? `<h3>${esc(f.label)}</h3>` : ''; if (f.hint) h += `<p class="soft">${esc(f.hint)}</p>`;
+    if (f.t === 'pick') h += `<div class="faces">${f.opts.map(id => face(P(id), (v || []).includes(id), 'pick:' + f.k, f.k === 'kill' && V.pack ? V.pack.filter(q => q.x === id).map(q => esc([...P(q.id).n].slice(0, 2).join(''))).join(' ') : '')).join('')}</div>${f.k === 'kill' && V.pack?.length ? `<p class="soft">Dein Rudel: ${V.pack.map(q => `${nm(q.id)} ${q.x ? 'will ' + nm(q.x) : 'überlegt noch'}`).join(', ')}</p>` : ''}`;
+    if (f.t === 'choice') h += `<div class="chips">${f.opts.map(o => tog('choose:' + f.k, o[0], v === o[0], o[1])).join('')}</div>`;
+    if (f.t === 'toggle') h = `<button data-a="flip:${f.k}" class="${v ? 'on' : ''}" aria-pressed="${!!v}" style="width:100%">${esc(f.label)}</button>${f.hint ? `<p class="soft">${esc(f.hint)}</p>` : ''}`;
+    if (f.t === 'text') h += `<input type="text" id="msg" data-f="${f.k}" maxlength="${f.max}" autocomplete="off" aria-label="${esc(f.label)}" value="${esc(v)}">`;
+    return `<div class="pan">${h}</div>`;
+  }).join('');
+}
+const winText = () => ({ dorf: 'Das Dorf gewinnt', wolf: 'Die Wölfe gewinnen', paar: 'Das Liebespaar gewinnt', weiss: 'Der Weiße Werwolf gewinnt', floete: 'Der Flötenspieler gewinnt', engel: 'Der Engel gewinnt', niemand: 'Niemand gewinnt' }[V.won] || '');
+
+/* ---------- Dorf auf dem iPad ---------- */
+let cnt = null, cred = { i: 0, t: null }, bphase = '';
+const credStop = () => { clearInterval(cred.t); cred = { i: 0, t: null }; };
+function board(o) {
+  const key = V.ph + V.sub + V.round;
+  shell('board', '<div class="board"><header><div id="bh"></div><button class="small" data-a="sound" id="snd">Ton und Musik</button></header><div id="panel"></div><div class="town" id="town"></div></div>');
+  T.set(isDay() ? 'day' : 'night'); T.setDuck(V.duck);
+  const fresh = V.sub === 'dawn' || V.sub === 'dusk' ? V.fresh : [];
+  put('bh', V.ph === 'lobby' ? '<h1>Düsterwald</h1>' : `<h1>${{ roles: 'Die Karten sind verteilt', night: 'Nacht ' + V.round, day: 'Tag ' + V.round, end: winText(), credits: 'Abspann' }[V.ph]}</h1><p>${V.ph === 'day' ? V.P.filter(p => p.alive).length + (F() ? ' sind noch da' : ' leben noch') : ''}</p>`);
+  $('#town').style.setProperty('--c', V.P.length <= 13 ? Math.max(8, V.P.length) : Math.ceil(V.P.length / 2));
+  if (V.ph !== 'credits') credStop();
+  put('town', ['credits', 'roles'].includes(V.ph) || (V.ph === 'lobby' && !V.P.length) ? '' : V.P.map((p, i) => `<div class="hs ${p.alive ? '' : 'dead'} ${fresh.includes(p.id) ? 'new' : ''} ${V.ph === 'day' && ['defend', 'vote'].includes(V.sub) && V.acc.includes(p.id) ? 'acc' : ''}">${house(i)}${photo(p, 'win')}${V.cap === p.id && p.alive ? '<span class="cap">Hauptmann</span>' : ''}<b>${esc(p.n)}</b>${p.r ? `<small>${rn(p.r)}</small>` : ''}</div>`).join(''));
+  if (key !== bphase) { const was = bphase; bphase = key; if (was || o) cue(); if (V.sub === 'count') startCount(); else stopCount(); }
+  if (V.bear && !board.b) { board.b = 1; setTimeout(T.growl, 5200); } if (!V.bear) board.b = 0;
+  if (V.sub !== 'count') put('panel', boardPanel());
+  if (V.ph === 'credits') credits();
+}
+function cue() {
+  if (V.ph === 'night') T.howl(); if (V.ph === 'day' && V.sub === 'dawn') { T.rooster(); setTimeout(T.bell, 1500); if (V.fresh.length) setTimeout(T.toll, 6200); }
+  if (V.sub === 'dusk' && V.fresh.length) T.toll(); if (['accuse', 'vote', 'defend'].includes(V.sub)) T.gong(); if (V.ph === 'end') { V.won === 'dorf' ? T.bell() : T.howl(); }
+}
+const deadRow = a => a.length ? `<div class="dead2">${a.map(id => { const p = P(id); return `<figure>${img(p.r)}<b>${esc(p.n)}</b></figure>`; }).join('')}</div>` : '';
+const quip = () => V.quip ? `<p class="soft" style="font-size:20px">${esc(V.quip)}</p>` : '';
+const texts = () => (V.texts || []).map(x => `<p>${esc(x)}</p>`).join('');
+function boardPanel() {
+  if (V.ph === 'lobby') return `<div class="pan row" style="display:flex;justify-content:center;gap:34px">${qr(base + '?c=' + V.code)}<div style="text-align:left;display:grid;gap:8px;max-width:420px"><h2>Scannt mich mit dem Handy</h2><p>Oder gebt auf der Startseite diesen Code ein:</p><div class="code">${esc(V.code)}</div><p>${V.P.length ? V.P.length + (V.P.length === 1 ? ' Person ist' : ' Leute sind') + ' im Dorf' : 'Noch ist das Dorf leer'}</p></div></div>`;
+  if (V.ph === 'roles') return `<div class="pan"><p style="text-align:left">${esc(V.say)}</p></div>`;
+  if (V.ph === 'night') return `<div class="pan"><h2>${V.st > 3 ? 'Gleich graut der Morgen' : 'Das Dorf schläft'}</h2><p>${V.st > 3 ? 'Legt die Handys hin.' : 'Alle schauen auf ihr eigenes Handy. Niemand spricht.'}</p></div>`;
+  if (V.ph === 'end') return `<div class="pan"><h2>${esc(winText())}</h2><p>${esc(V.say)}</p></div>`;
+  if (V.ph === 'credits') return '<div id="cred"></div>';
+  const wait = V.n?.wait ? `<p>Es fehlen noch ${V.n.wait} von ${V.n.all}.</p>` : ''; const pend = V.shot ? `<div class="pan"><h2>${nm(V.shot)} hebt die Armbrust</h2><p>Der letzte Schuss gehört dem Jäger.</p></div>` : V.succ ? `<div class="pan"><h2>${nm(V.succ)} ernennt einen Nachfolger</h2></div>` : '';
+  const cl = V.clue ? `<div class="paper"><small>Spur am Tatort</small><p>${esc(V.clue)}</p></div>` : '', word = V.word ? `<div class="paper"><small>Die Geister flüstern</small><p>${esc(V.word)}</p></div>` : '', ev = V.ev ? `<div class="paper"><small>${EV[V.ev][0]}</small><p>${EV[V.ev][1]}</p></div>` : '';
+  const tm = V.tm ? '<div class="pan" style="padding:14px 44px"><div class="time" id="clock"></div></div>' : '';
+  switch (V.sub) {
+    case 'dawn': return `${deadRow(V.fresh)}<div class="pan"><p>${esc(V.say)}</p>${texts()}${quip()}</div>${pend}${V.book ? `<div class="paper"><small>Notizbuch von ${esc(V.book.n)}</small><p>${V.book.x.map(esc).join('\n')}</p></div>` : ''}${cl}<p>${V.sus?.length ? `Am meisten verdächtigt: <b>${names(V.sus)}</b>. ` : ''}${V.trust?.length ? `Am meisten Vertrauen: <b>${names(V.trust)}</b>.` : ''}</p>`;
+    case 'elect': return `<div class="pan"><h2>Wer wird Hauptmann?</h2><p>Wählt auf euren Handys.</p>${wait}</div>`;
+    case 'talk': return `${tm}${ev}${cl}${word}${V.quip ? `<div class="pan">${quip()}</div>` : ''}`;
+    case 'accuse': return `<div class="pan"><h2>Wen zeigt ihr an?</h2><p>Wählt auf euren Handys. Die zwei Meistgenannten kommen ins Verhör.</p>${wait}</div>${cl}${word}`;
+    case 'defend': return `<div class="pan"><h2>${nm(V.acc[V.di])}, verteidige dich!</h2></div>${tm}`;
+    case 'vote': return `<div class="pan"><h2>Stimmt ab!</h2>${wait}</div>${ev}${cl}${word}`;
+    case 'dusk': return `${deadRow(V.fresh)}<div class="pan"><p>${esc(V.say)}</p>${texts()}${quip()}</div>${pend}`;
+  }
+  return '';
+}
+function stopCount() { clearTimeout(cnt?.t); cnt = null; }
+function startCount() {
+  stopCount(); const r = V.res, me = cnt = { i: 0, n: {} }; delete last.panel;
+  const draw = (line, end) => { const m = Math.max(1, ...Object.values(r.fog ? {} : r.n)), ks = Object.keys(me.n).sort((a, b) => me.n[b] - me.n[a]); put('panel', `<div class="pan" style="width:min(860px,94vw)"><div class="last">${line}</div><div class="votes">${ks.map(k => `<div class="vt"><b>${nm(k)}</b><span style="width:${me.n[k] / m * 100}%"></span><b>${me.n[k]}</b></div>`).join('')}</div>${end || ''}</div>`); };
+  const verdict = () => { T.gong(); draw(r.t ? `${nm(r.t)} muss gehen` : r.tie ? 'Gleichstand. Niemand geht.' : 'Niemand geht', quip()); };
+  if (r.fog || !r.b.length) { let k = 0; draw('Der Nebel verschluckt die Stimmen …'); const f = () => { if (cnt !== me) return; T.hit(.25 + k * .02); if (++k < 22) me.t = setTimeout(f, 170 - k * 4); else me.t = setTimeout(verdict, 900); }; return f(); }
+  draw('Die Stimmen werden aufgedeckt …');
+  const next = () => { if (cnt !== me) return; if (me.i >= r.b.length) { me.t = setTimeout(() => cnt === me && verdict(), 1300); return; } const b = r.b[me.i++]; if (b.t) me.n[b.t] = (me.n[b.t] || 0) + b.w; T.hit(.8); draw(b.t ? `${nm(b.f)} stimmt für ${nm(b.t)}${b.w > 1 ? ', doppelt' : ''}` : `${nm(b.f)} enthält sich`); const wait = me.i === r.b.length - 1 ? 2300 : Math.max(900, 1700 - me.i * 90); let q = wait / 95; const roll = () => { if (cnt !== me) return; T.hit(.1 + Math.random() * .08); if (--q > 0) me.t = setTimeout(roll, 95); else next(); }; me.t = setTimeout(roll, 350); };
+  me.t = setTimeout(next, 1600);
+}
+function credits() {
+  if (cred.t) return;
+  const S = [...V.P.map(p => () => `<div class="cred pan"><div style="display:grid;gap:12px;justify-items:center">${photo(p)}</div>${img(p.r0)}<div style="grid-column:1/-1;text-align:center;display:grid;gap:6px"><h1>${esc(p.n)}</h1><h2>${rn(p.r0)}${p.was && p.r !== p.r0 && p.r0 !== 'engel' ? ', dann Werwolf' : p.w && !R[p.r0].w ? ', dann Wolf' : ''}</h2><p style="font-size:24px">${esc(p.end)}${p.love ? '. Verliebt in ' + nm(p.love) : ''}</p>${p.log.filter(l => l.ok).slice(0, 2).map(l => `<p class="soft">Geheimer Auftrag geschafft: ${esc(l.x)}</p>`).join('')}</div></div>`), ...V.titles.map(t => () => `<div class="cred pan"><div>${photo(P(t.id))}</div><div style="max-width:440px;display:grid;gap:8px"><h2>${esc(t.t)}</h2><h1>${nm(t.id)}</h1><p style="font-size:24px">${esc(t.d)}</p></div></div>`), () => `<div class="pan"><h2>${esc(winText())}</h2><p>Danke fürs Mitspielen. Bis zum nächsten Vollmond.</p></div>`];
+  cred.i = 0; const show = () => { const e = $('#cred'); if (e && S[cred.i]) e.innerHTML = S[cred.i](); if (cred.i < S.length - 1) cred.i++; }; show(); cred.t = setInterval(show, 6000);
+}
+/* Eigene Musik bleibt auf diesem Gerät gespeichert */
+const idb = () => new Promise((a, b) => { const q = indexedDB.open('werwolf', 1); q.onupgradeneeded = () => q.result.createObjectStore('m'); q.onsuccess = () => a(q.result); q.onerror = () => b(q.error); });
+const dbDo = async (m, f) => { const d = await idb(); return new Promise((a, b) => { const q = f(d.transaction('m', m).objectStore('m')); q.onsuccess = () => a(q.result); q.onerror = () => b(q.error); }); };
+async function soundOn() { if (!T.start()) return toast('Dieser Browser kann hier keinen Ton abspielen.'); for (const k of ['day', 'night']) if (!T.has(k)) try { const b = await dbDo('readonly', s => s.get(k)); if (b) T.own(k, b); } catch { } }
+function soundDlg() {
+  const d = $('#dlg'); d.innerHTML = `<div><h2>Ton und Musik</h2><div class="row"><button class="${T.isOn() ? 'on' : ''}" data-a="mute">${T.isOn() ? 'Ton ist an' : 'Ton einschalten'}</button><button data-a="full">Vollbild</button></div><label>Musik<input type="range" id="vm" min="0" max="100" value="${T.vol.music * 100}"></label><label>Geräusche<input type="range" id="vf" min="0" max="100" value="${T.vol.fx * 100}"></label>${[['day', 'Tag'], ['night', 'Nacht']].map(([k, l]) => `<div class="row"><b class="grow">Musik für ${l === 'Tag' ? 'den Tag' : 'die Nacht'}: ${T.has(k) ? 'eigene Datei' : 'eingebaut'}</b><button class="small" data-a="file" data-v="${k}">Datei wählen</button>${T.has(k) ? `<button class="small" data-a="nofile" data-v="${k}">Entfernen</button>` : ''}</div>`).join('')}<p class="soft">Eigene Dateien bleiben nur auf diesem Gerät. Für Spotify tippt der Erzähler auf seine Playlist-Knöpfe, dann stelle hier die Musik leise.</p><div><button class="go" data-a="close">Fertig</button></div></div>`; if (!d.open) d.showModal();
+}
+const music = document.createElement('input'); music.type = 'file'; music.accept = 'audio/*'; music.id = 'mus'; music.hidden = true; document.body.append(music);
+music.onchange = async () => { const f = music.files[0], k = music.dataset.k; music.value = ''; if (!f) return; T.own(k, f); try { await dbDo('readwrite', s => s.put(f, k)); } catch { } soundDlg(); };
+
+/* ---------- Erzähler ---------- */
+const W = [[0, 'Aus'], [1, 'Selten'], [2, 'Normal'], [4, 'Oft'], [9, 'Immer']];
+const OPT = [['auf', 'Geheime Aufträge', 'Etwa drei Viertel der Umschläge enthalten eine kleine Aufgabe.'], ['start', 'Startwissen', 'Einige Dorfbewohner kennen am Anfang eine Kleinigkeit.'], ['hauptmann', 'Hauptmann', 'Wird am ersten Tag gewählt, seine Stimme zählt doppelt.'], ['faehrte', 'Fährtenleger', 'Ein Wolf darf einmal jemanden wie einen Wolf aussehen lassen.'], ['serum', 'Wahrheitsserum', 'Ersetzt den Todestrank der Hexe.'], ['falsch', 'Unsichere Tipps', 'Etwa jeder vierte geheime Tipp ist falsch.'], ['nebel', 'Nebel', 'An manchen Tagen bleibt geheim, wer für wen stimmt.'], ['sturm', 'Sturm', 'An manchen Tagen ist die Diskussion kürzer.']];
+let lamp = { k: '', r: null, id: 0 };
+async function ampel() {
+  const n = V.P.length, k = JSON.stringify([n, V.cfg.mode, V.cfg.roles, V.cfg.weights, V.cfg.wolves, V.cfg.specials, V.cfg.opt, V.cfg.min]); if (k === lamp.k) return; const id = ++lamp.id; lamp = { k, r: null, id }; if (n < 5) return;
+  const { simulate } = await import('./sim.js'); const c = {}; let i = 0; const end = performance.now() + 2600;
+  const go = () => { if (lamp.id !== id || V?.ph !== 'lobby') return; try { const t = performance.now(); while (performance.now() - t < 24) { const w = simulate(V.cfg, n).won || 'niemand'; c[w] = (c[w] || 0) + 1; i++; } } catch (e) { lamp.r = { e: String(e.message).replace(/^!/, '') }; return render(V); } if (performance.now() < end && i < 160) return setTimeout(go, 12); lamp.r = { i, dorf: Math.round((c.dorf || 0) / i * 100), wolf: Math.round((c.wolf || 0) / i * 100) }; lamp.r.rest = Math.max(0, 100 - lamp.r.dorf - lamp.r.wolf); render(V); }; setTimeout(go, 350);
+}
+function host() {
+  const lobby = V.ph === 'lobby', kind = 'host-' + V.ph + V.sub + V.round;
+  shell(kind, `<main><div id="top" style="display:grid;gap:20px"></div><div id="body" style="display:grid;gap:20px"></div></main><div class="bar" id="bar"></div>`);
+  if (lobby) { ampel(); return hostLobby(); }
+  const w = V.waitFor, wait = w.length ? `<div class="pan"><h3>Es fehlen noch ${w.length}</h3><p>${w.map(nm).join(', ')}</p><div><button class="small" data-a="h" data-v="force">Ohne sie weitermachen</button></div></div>` : '';
+  const read = V.say ? `<div class="paper"><small>Zum Vorlesen</small><p>${esc(V.say)}</p>${(V.texts || []).map(x => `<p>${esc(x)}</p>`).join('')}${V.quip ? `<p>${esc(V.quip)}</p>` : ''}</div><div class="row"><button class="small ${V.duck ? 'on' : ''}" data-a="duck" aria-pressed="${V.duck}">${V.duck ? 'Musik ist leise' : 'Musik zum Vorlesen leiser'}</button></div>` : '';
+  const steps = { roles: ['Karten ansehen', 'Alle halten ihre Karte gedrückt. Lies inzwischen das Intro vor.', 'Die erste Nacht beginnt'], dawn: ['Morgen', 'Lies vor, was passiert ist. Wer gerade ausgeschieden ist, darf einen letzten Satz sagen.', 'Weiter'], elect: ['Hauptmann wählen', 'Alle wählen auf dem Handy.', 'Wahl beenden'], talk: ['Diskussion', 'Starte die Uhr, wenn alle die Spur gelesen haben.', 'Zum Verhör'], accuse: ['Verhör', 'Alle zeigen auf dem Handy jemanden an.', 'Anzeigen auswerten'], defend: ['Verteidigung', `${esc(P(V.acc?.[V.di]).n)} hat 30 Sekunden.`, V.di < (V.acc?.length || 0) - 1 ? 'Nächste Person' : 'Zur Abstimmung'], vote: ['Abstimmung', 'Alle stimmen auf dem Handy ab.', 'Stimmen auszählen'], count: ['Auszählung', 'Das iPad deckt die Stimmen einzeln auf. Warte den Trommelwirbel ab.', 'Urteil verkünden'], dusk: ['Abend', 'Lies das Urteil vor. Danach darf die Person einen letzten Satz sagen.', 'Nächste Nacht'], end: ['Das Spiel ist aus', esc(winText()), 'Abspann auf dem iPad starten'], credits: ['Abspann', 'Auf dem iPad laufen alle Rollen, Aufträge und Titel durch.', ''] };
+  let s = steps[V.ph === 'day' ? V.sub : V.ph]; if (V.ph === 'night') s = [`Nacht ${V.round}`, ['Zuerst: Liebespaar, Vorbild und Seiten.', 'Alle wählen auf ihrem Handy.', 'Hexe und einzelne Wölfe entscheiden. Die anderen beantworten eine Zwischenfrage.', 'Alle lesen ihren Umschlag.', 'Alle sind fertig. Bitte alle, die Handys hinzulegen.'][V.st], 'Der Morgen graut'];
+  if (V.win) s = [...s.slice(0, 2), 'Das Spiel ist entschieden'];
+  const t = V.tm ? `<div class="pan"><div class="time" id="clock"></div><div class="row"><button data-a="h" data-v="time:go">${V.tm.end ? 'Pause' : 'Start'}</button><button data-a="h" data-v="time:add">1 Minute mehr</button></div></div>` : '';
+  const fo = V.force && ['talk', 'accuse', 'defend', 'vote'].includes(V.sub) && V.sec[V.force.id].alive ? `<div class="pan"><h3>Unter Zwang: ${nm(V.force.id)}</h3><p>Muss glaubhaft diese Rolle spielen: ${rn(V.force.r)}. Gibt sich die Person keine Mühe, darfst du eingreifen. Das ersetzt die Abstimmung.</p><div><button class="small" data-a="ask" data-v="doom">${F() ? 'Aus dem Dorf schicken' : 'Hinrichten'}</button></div></div>` : '';
+  const g = V.ghost, gp = Object.entries(g?.props || {}).filter(x => x[1].ok === 0), gr = Object.values(g?.props || {}).some(x => x.ok === 1);
+  const gh = !g?.used && (gp.length || gr) && !['end', 'credits'].includes(V.ph) ? `<div class="pan"><h3>Geisterwörter</h3>${gp.map(([id, x]) => `<div class="row"><b class="grow">${esc(x.w)}</b><button class="small" data-a="h" data-v="word:${id}:1">Passt auf 3 Lebende</button><button class="small" data-a="h" data-v="word:${id}:0">Ablehnen</button></div>`).join('')}${gr && V.ph === 'day' ? '<div><button data-a="h" data-v="draw">Ein Wort auslosen und zeigen</button></div>' : gr ? '<p class="soft">Mindestens ein Wort ist freigegeben. Tagsüber kannst du auslosen.</p>' : ''}</div>` : '';
+  const cl = V.claims.map(c => `<div class="pan"><h3>${esc(c.n)} möchte zurück ins Spiel</h3><p>Auf einem neuen Gerät. Bestätige nur, wenn die Person wirklich vor dir sitzt.</p><div class="row"><button class="small on" data-a="h" data-v="claim:${c.id}:${c.k}:1">Ist richtig</button><button class="small" data-a="h" data-v="claim:${c.id}:${c.k}:0">Ablehnen</button></div></div>`).join('');
+  const L = V.cfg.links, spot = L.day || L.night ? `<div class="row">${[['day', 'Tag-Playlist'], ['night', 'Nacht-Playlist']].filter(x => okLink(L[x[0]])).map(x => `<a class="btn" target="_blank" rel="noopener" href="${esc(L[x[0]])}"><button class="small" tabindex="-1">${x[1]} öffnen</button></a>`).join('')}</div>` : '';
+  const people = `<div class="pan"><div class="row nw"><h3 class="grow">Alle Rollen</h3><button class="small" data-a="peek">${ui.roles ? 'Verbergen' : 'Zeigen'}</button></div>${ui.roles ? V.P.map(p => { const x = V.sec[p.id], hid = V.hid.includes(p.id), e = V.env?.[p.id]; return `<div class="li ${x.alive ? '' : 'dead'}">${photo(p)}<div class="grow"><b>${esc(p.n)}: ${rn(x.r)}</b><p class="soft" style="font-size:16px">${[x.w && !R[x.r].w ? 'jetzt ein Wolf' : '', x.was && x.was !== x.r ? 'früher ' + rn(x.was) : '', hid ? 'stirbt heute Nacht' : '', x.love ? 'verliebt in ' + nm(x.love) : '', x.model ? 'Vorbild: ' + nm(x.model) : '', x.charm ? 'verzaubert' : '', e && e.k !== 'leer' && x.alive ? { tip: 'Tipp', bluff: 'Bluff', auf: 'Auftrag', zwang: 'Zwang' }[e.k] + ': ' + esc(e.x) : ''].filter(Boolean).join('. ')}</p></div></div>`; }).join('') : '<p class="soft">Achte darauf, dass niemand mitliest.</p>'}</div>`;
+  put('top', `<div><h1>${esc(s[0])}</h1><p>${s[1]}</p></div>${cl}${read}${V.shot ? `<div class="pan"><h3>${nm(V.shot)} ist Jäger</h3><p>Der letzte Schuss kommt vom Handy.</p></div>` : V.succ ? `<div class="pan"><h3>${nm(V.succ)} bestimmt den neuen Hauptmann</h3></div>` : ''}${t}${wait}${fo}${gh}`);
+  put('body', `${V.titles ? `<div class="pan"><h3>Titel</h3>${V.titles.map(x => `<p><b>${esc(x.t)}:</b> ${nm(x.id)}. ${esc(x.d)}</p>`).join('')}</div>` : people}${spot}<div class="row">${V.ph === 'day' && !V.win ? '<button class="small" data-a="h" data-v="quip:silent">Spruch bei Stille</button><button class="small" data-a="h" data-v="quip:long">Spruch bei Dauerreden</button><button class="small" data-a="h" data-v="quip:joke">Witz</button>' : ''}${['talk', 'accuse', 'defend', 'vote'].includes(V.sub) ? '<button class="small" data-a="ask" data-v="skip">Heute niemand</button>' : ''}<button class="small" data-a="ask" data-v="undo">Schritt zurück</button><button class="small" data-a="ask" data-v="close">Spiel beenden</button></div>`);
+  const no = (V.ph === 'night' && V.st < 4) || (V.ph === 'roles' && w.length) || V.shot || V.succ || (['elect', 'accuse', 'vote'].includes(V.sub) && w.length);
+  put('bar', V.ph === 'credits' ? '<button class="go" data-a="ask" data-v="again">Neue Runde, gleiche Leute</button>' : `<button class="go" data-a="h" data-v="next" ${no ? 'disabled' : ''}>${esc(s[2])}</button>`);
+}
+const okLink = x => /^(https:\/\/open\.spotify\.com\/|spotify:|https:\/\/spotify\.link\/)/.test(x || '');
+function hostLobby() {
+  const C = V.cfg, n = V.P.length, rec = n >= 5 ? recommended(n) : null, r = lamp.r;
+  const L = !r ? '' : r.e ? `<div class="lamp"><i style="background:var(--red)"></i><p>${esc(r.e)}</p></div>` : (() => { const s = r.dorf / Math.max(1, r.dorf + r.wolf) * 100, c = s >= 38 && s <= 66 ? '#4fae5a' : s >= 27 && s <= 76 ? 'var(--gold)' : 'var(--red)', t = s < 27 ? 'Die Wölfe sind klar im Vorteil.' : s < 38 ? 'Die Wölfe sind leicht im Vorteil.' : s <= 66 ? 'Ausgewogen.' : s <= 76 ? 'Das Dorf ist leicht im Vorteil.' : 'Das Dorf ist klar im Vorteil.'; return `<div class="lamp"><i style="background:${c}"></i><p><b>${t}</b> <span class="soft">Geschätzt aus ${r.i} Computerpartien: Dorf ${r.dorf} %, Wölfe ${r.wolf} %${r.rest ? `, andere ${r.rest} %` : ''}.</span></p></div>`; })();
+  const roleRow = (k, h) => `<div class="rl"><img src="${roleImg(k, V.style)}" alt=""><div><b>${rn(k)}${R[k].pair ? ' (Paar)' : ''}</b><p class="soft" style="font-size:15px;line-height:1.3">${esc(RD[k].d)}</p></div>${h}</div>`;
+  put('top', `<div><h1>Neues Spiel</h1><p>Stell das iPad in die Mitte und öffne dort diese Seite. Gib den Code ein und tippe auf „Als Dorf-iPad anzeigen“.</p></div><div class="row" style="gap:20px">${qr(base + '?c=' + V.code)}<div><div class="code">${esc(V.code)}</div><button class="small" data-a="share">Einladung teilen</button></div></div>`);
+  put('body', `<div class="pan"><h3>${n} ${n === 1 ? 'Person' : 'Personen'} im Dorf</h3><p class="soft">Bring alle in die Reihenfolge, in der ihr sitzt. Bär, Fuchs und Ritter brauchen sie.</p>${V.P.map((p, i) => `<div class="li">${photo(p)}<b class="grow">${esc(p.n)}</b><button class="small" data-a="up" data-v="${i}" ${i ? '' : 'disabled'} aria-label="${esc(p.n)} nach oben">↑</button><button class="small" data-a="up" data-v="${i + 1}" ${i < n - 1 ? '' : 'disabled'} aria-label="${esc(p.n)} nach unten">↓</button><button class="small" data-a="h" data-v="kick:${p.id}" aria-label="${esc(p.n)} entfernen">✕</button></div>`).join('')}</div>
+  <div class="pan"><h3>Erzählstil</h3><div class="chips">${tog('cfg', 'style:erwachsene', C.style === 'erwachsene', 'Erwachsene, düster')}${tog('cfg', 'style:familie', C.style === 'familie', 'Familie')}</div></div>
+  <div class="pan"><h3>Rollen</h3><div class="chips">${[['empfohlen', 'Empfohlen'], ['gemischt', 'Gemischt'], ['selbst', 'Selbst gewählt']].map(x => tog('cfg', 'mode:' + x[0], C.mode === x[0], x[1])).join('')}</div>
+  ${C.mode === 'empfohlen' ? `<p>${rec ? Object.keys(rec).map(k => (rec[k] > 1 ? rec[k] + '× ' : '') + rn(k)).join(', ') + `, dazu ${n - Object.values(rec).reduce((a, b) => a + b, 0)}× Dorfbewohner.` : 'Ab 5 Personen steht hier die passende Besetzung.'}</p>` : ''}
+  ${C.mode === 'gemischt' ? `<p class="soft">Die Rollen werden ausgelost. Niemand weiß sicher, was im Spiel ist.</p><div class="row nw"><b class="grow">Wölfe</b><div class="step"><button data-a="cfg" data-v="wolves:-1">−</button><b>${C.wolves || wolvesFor(n)}</b><button data-a="cfg" data-v="wolves:1">+</button></div></div><div class="row nw"><b class="grow">Sonderrollen im Dorf</b><div class="step"><button data-a="cfg" data-v="specials:-1">−</button><b>${C.specials ?? Math.round(n / 2)}</b><button data-a="cfg" data-v="specials:1">+</button></div></div>${Object.keys(R).filter(k => !['wolf', 'dorf'].includes(k)).map(k => roleRow(k, `<select data-w="${k}" id="w-${k}" aria-label="Häufigkeit ${rn(k)}">${W.map(x => `<option value="${x[0]}" ${(C.weights[k] ?? 2) === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}</select>`)).join('')}` : ''}
+  ${C.mode === 'selbst' ? `<p class="soft">Der Rest wird mit Dorfbewohnern aufgefüllt.</p>${Object.keys(R).filter(k => k !== 'dorf').map(k => roleRow(k, `<div class="step"><button data-a="num" data-v="${k}:-1" aria-label="Weniger ${rn(k)}">−</button><b>${C.roles[k] || 0}</b><button data-a="num" data-v="${k}:1" aria-label="Mehr ${rn(k)}">+</button></div>`)).join('')}` : ''}${n >= 5 && !r ? '<p class="soft">Die Balance wird geprüft …</p>' : L}</div>
+  <div class="pan"><h3>Extras</h3>${OPT.map(o => `<label class="row nw"><input type="checkbox" id="o-${o[0]}" data-o="${o[0]}" ${C.opt[o[0]] ? 'checked' : ''}><span><b>${o[1]}</b><br><span class="soft">${o[2]}</span></span></label>`).join('')}
+  <label>Diskussion: <b>${C.disc / 60 % 1 ? (C.disc / 60).toFixed(1).replace('.', ',') : C.disc / 60} Minuten</b><input type="range" id="r-disc" data-r="disc" min="60" max="600" step="30" value="${C.disc}"></label><label>Eine Spur trifft auf mindestens <b>${C.min}</b> Personen zu<input type="range" id="r-min" data-r="min" min="2" max="7" value="${C.min}"></label></div>
+  <div class="pan"><h3>Merkmale</h3><div class="chips">${V.traits.map((t, i) => `<button data-a="deltrait" data-v="${i}" aria-label="${esc(t)} entfernen">${esc(t)} ✕</button>`).join('')}</div><div class="row nw"><input type="text" id="trait" maxlength="24" placeholder="z. B. Weihnachtspulli" aria-label="Neues Merkmal"><button data-a="addtrait">Dazu</button></div></div>
+  <div class="pan"><h3>Spotify-Playlists</h3><p class="soft">Du bekommst zwei Knöpfe, die eure Playlists in Spotify öffnen. Ohne Links spielt das iPad die eingebaute Musik.</p><input type="text" id="l-day" data-l="day" placeholder="Link zur Tag-Playlist" aria-label="Link zur Tag-Playlist" value="${esc(C.links.day)}"><input type="text" id="l-night" data-l="night" placeholder="Link zur Nacht-Playlist" aria-label="Link zur Nacht-Playlist" value="${esc(C.links.night)}"></div><div><button class="small" data-a="ask" data-v="close">Spiel löschen</button></div>`);
+  put('bar', `<button class="go" data-a="h" data-v="next" ${n < 5 ? 'disabled' : ''}>${n < 5 ? `Noch ${5 - n} bis zum Start` : 'Karten verteilen'}</button>`);
+}
+const ASK = { doom: ['Wirklich eingreifen?', 'Die Person scheidet sofort aus, und die Abstimmung entfällt.', 'Ja'], skip: ['Heute niemand?', 'Der Tag endet ohne Urteil.', 'Tag beenden'], undo: ['Einen Schritt zurück?', 'Der letzte Schritt wird rückgängig gemacht. Schon gezeigte Rollen haben die anderen aber gesehen.', 'Zurück'], close: ['Spiel beenden?', 'Alle Rollen und Fotos werden sofort und endgültig gelöscht.', 'Beenden und löschen'], again: ['Neue Runde?', 'Alle bleiben dabei, die Rollen werden neu verteilt.', 'Neue Runde'] };
+const hostSend = (d, x = {}) => send({ a: 'host', do: d, ...x });
+
+/* ---------- Bedienung ---------- */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const [a, k] = b.dataset.a.split(':'), v = b.dataset.v;
+  const goGame = r => { const c = $('#code').value.trim().toUpperCase(); if (c.length !== 6) return toast('Der Code hat 6 Zeichen.'); code = c; role = r; tok = r === 'board' ? '' : myTok('me'); connect(); };
+  switch (a) {
+    case 'home': clearLast(); return home(); case 'retry': return sync(true);
+    case 'join': return goGame('me'); case 'board': goGame('board'); if (code) soundOn(); return;
+    case 'resume': { const l = store('last'); code = l.code; role = l.role; tok = role === 'board' ? '' : myTok(role); if (role === 'board') soundOn(); return connect(); }
+    case 'create': { tok = token(); code = ''; b.disabled = true; try { const j = await api({ a: 'create' }); code = j.code; role = 'host'; const h = store('host') || {}; h[code] = tok; store('host', h); connect(); } catch (x) { code = null; b.disabled = false; toast(x.message); } return; }
+    case 'snap': return fileIn.click(); case 'nophoto': ui.photo = null; return render();
+    case 'delphoto': ui.photo = null; return send({ a: 'setphoto', data: null });
+    case 'enter': { ui.name = $('#name').value; const ph = ui.photo; if (await send({ a: 'join', n: ui.name }) && ph) send({ a: 'setphoto', data: ph }); return; }
+    case 'back': return send({ a: 'join', n: v });
+    case 'trait': { const i = +v, t = V.me.tr; return send({ a: 'act', do: 'me', tr: t.includes(i) ? t.filter(x => x !== i) : [...t, i] }); }
+    case 'leave': if (await send({ a: 'act', do: 'leave' })) { clearLast(); home(); } return;
+    case 'ok': return send({ a: 'act', do: 'act', key: 'roles' });
+    case 'pick': { const f = V.task.f.find(f => f.k === k), s = sel[k] || []; sel[k] = s.includes(v) ? s.filter(x => x !== v) : f.max === 1 ? [v] : [...s, v].slice(-f.max); if (k === 'kill' && sel[k][0]) api({ a: 'act', do: 'draft', id: sel[k][0] }).then(j => j.v && take(j)).catch(() => {}); return render(); }
+    case 'choose': sel[k] = sel[k] === v ? null : v; return render(); case 'flip': sel[k] = !sel[k]; return render();
+    case 'submit': { return send({ a: 'act', do: 'act', key: V.task.key, f: sel }); }
+    case 'redo': return send({ a: 'act', do: 'redo' });
+    case 'word': if (await send({ a: 'act', do: 'word', w: $('#word').value })) toast('Vorschlag geschickt'); return;
+    case 'claim': { const [i, o] = v.split('-').map(Number); return send({ a: 'act', do: 'claim', i, ok: o }); }
+    case 'sound': return soundDlg(); case 'mute': if (T.isOn()) T.stop(); else { T.set(isDay() ? 'day' : 'night'); await soundOn(); } return soundDlg();
+    case 'full': return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => toast('Vollbild geht hier nicht.')) ?? toast('Tippe auf Teilen und „Zum Home-Bildschirm“, dann läuft das Dorf im Vollbild.');
+    case 'file': music.dataset.k = v; return music.click(); case 'nofile': T.own(v, null); try { await dbDo('readwrite', s => s.delete(v)); } catch { } return soundDlg();
+    case 'close': return $('#dlg').close();
+    case 'h': { const p = v.split(':'), x = { time: { x: p[1] }, word: { id: p[1], ok: +p[2] }, claim: { id: p[1], k: p[2], ok: +p[3] }, kick: { id: p[1] }, quip: { x: p[1] } }[p[0]] || {}; return hostSend(p[0], x); }
+    case 'ask': { const t = ASK[v], d = $('#dlg'); d.innerHTML = `<div><h2>${t[0]}</h2><p>${t[1]}</p><div class="row"><button class="go" data-a="yes" data-v="${v}">${t[2]}</button><button data-a="close">Abbrechen</button></div></div>`; return d.showModal(); }
+    case 'yes': $('#dlg').close(); if (v === 'close') { try { await api({ a: 'host', do: 'close' }); closed(); } catch (x) { toast(x.message); } return; } return hostSend(v);
+    case 'duck': return hostSend('duck', { on: !V.duck }); case 'peek': ui.roles = !ui.roles; return render();
+    case 'share': { const u = base + '?c=' + V.code; if (navigator.share) return navigator.share({ title: 'Werwolf in Düsterwald', text: 'Komm ins Dorf! Code: ' + V.code, url: u }).catch(() => {}); return navigator.clipboard.writeText(u).then(() => toast('Link kopiert'), () => toast(u)); }
+    case 'up': { const i = +v, o = V.P.map(p => p.id); [o[i - 1], o[i]] = [o[i], o[i - 1]]; return hostSend('order', { ids: o }); }
+    case 'cfg': { const [q, x] = v.split(':'), n = V.P.length; return hostSend('cfg', { cfg: { [q]: q === 'wolves' ? Math.max(1, (V.cfg.wolves || wolvesFor(n)) + +x) : q === 'specials' ? Math.max(0, (V.cfg.specials ?? Math.round(n / 2)) + +x) : x } }); }
+    case 'num': { const [q, x] = v.split(':'), r = { ...V.cfg.roles }; r[q] = Math.max(0, Math.min(q === 'wolf' ? 6 : 1, (r[q] || 0) + +x)); return hostSend('cfg', { cfg: { roles: r } }); }
+    case 'addtrait': { const x = $('#trait').value.trim(); if (!x) return; $('#trait').value = ''; return hostSend('cfg', { cfg: { traits: [...V.traits, x] } }); }
+    case 'deltrait': return hostSend('cfg', { cfg: { traits: V.traits.filter((_, i) => i !== +v) } });
+  }
+});
+document.addEventListener('input', e => { const t = e.target; if (t.id === 'name') ui.name = t.value; if (t.dataset.f) sel[t.dataset.f] = t.value; if (t.id === 'vm') { T.vol.music = t.value / 100; T.level(); } if (t.id === 'vf') { T.vol.fx = t.value / 100; T.level(); } });
+document.addEventListener('change', e => { const d = e.target.dataset; if (d.w) hostSend('cfg', { cfg: { weights: { [d.w]: +e.target.value } } }); if (d.o) hostSend('cfg', { cfg: { opt: { [d.o]: e.target.checked } } }); if (d.r) hostSend('cfg', { cfg: { [d.r]: +e.target.value } }); if (d.l) { if (e.target.value && !okLink(e.target.value.trim())) return toast('Das sieht nicht nach einem Spotify-Link aus.'); hostSend('cfg', { cfg: { links: { ...V.cfg.links, [d.l]: e.target.value.trim() } } }); } });
+const hold = on => document.querySelectorAll('.card,.sec').forEach(x => { x.classList.toggle('open', on && x.matches('.card')); x.classList.toggle('show', on && x.matches('.sec')); });
+document.addEventListener('pointerdown', e => { if (e.target.closest('.card')) hold(true); }); for (const x of ['pointerup', 'pointercancel', 'blur']) addEventListener(x, () => hold(false));
+document.addEventListener('keydown', e => { if (e.target.closest?.('.card') && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); hold(true); } }); document.addEventListener('keyup', () => hold(false)); document.addEventListener('contextmenu', e => { if (e.target.closest('.card')) e.preventDefault(); });
+
+/* ---------- Los geht's ---------- */
+initScene();
+{
+  const q = new URLSearchParams(location.search), c = (q.get('c') || '').toUpperCase();
+  if (/^[A-Z2-9]{6}$/.test(c)) { code = c; const h = (store('host') || {})[c]; if (q.get('t')) { role = 'board'; tok = ''; } else if (h && q.get('h')) { role = 'host'; tok = h; } else { role = 'me'; tok = myTok('me'); } connect(); } else home();
+}
