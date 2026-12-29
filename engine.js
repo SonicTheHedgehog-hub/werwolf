@@ -86,7 +86,7 @@ export function deal(cfg, n) {
 export const newGame = (code, host) => ({
   v: 0, code, host, ph: 'lobby', st: 0, sub: '', round: 0, seq: 0, P: [], claims: [], hid: [], done: {}, A: {}, draft: {},
   flags: {},
-  cfg: { play: 'klassisch', vote: 'handy', style: 'erwachsene', mode: 'empfohlen', roles: { wolf: 2, seher: 1, hexe: 1 }, weights: { weiss: 1, engel: 1, floete: 1, alte: 1, boese: 1, maedchen: 1, hund: 1 }, wolves: 0, specials: null, min: 4, disc: 180, joker: '', opt: { check: 1, story: 0, tot: 1, spur: 1, tipps: 1, geist: 1, auf: 1, start: 1, rolle: 1, falsch: 0, nebel: 0, sturm: 0, serum: 0, faehrte: 0, hauptmann: 0 }, links: { day: '', night: '' } },
+  cfg: { play: 'klassisch', vote: 'handy', style: 'erwachsene', mode: 'empfohlen', roles: { wolf: 2, seher: 1, hexe: 1 }, weights: { weiss: 1, engel: 1, floete: 1, alte: 1, boese: 1, maedchen: 1, hund: 1 }, wolves: 0, specials: null, min: 4, disc: 180, joker: '', opt: { check: 1, story: 0, tot: 1, spur: 1, tipps: 1, geist: 1, auf: 1, start: 1, rolle: 1, falsch: 0, nebel: 0, sturm: 0, serum: 0, faehrte: 0, hauptmann: 0 }, links: { day: '', night: '' }, table: { form: 'rund', pos: {} } },
 });
 const cleanName = x => String(x ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
 
@@ -448,7 +448,8 @@ export function hostAct(S, m) {
   switch (m.do) {
     case 'cfg': {
       const c = m.cfg || {}, C = S.cfg;
-      if (['erwachsene', 'familie'].includes(c.style)) C.style = c.style; if (S.ph === 'lobby') { if (['handy', 'klassisch'].includes(c.play)) C.play = c.play; if (['hand', 'handy'].includes(c.vote)) C.vote = c.vote; } if (c.links) C.links = { day: String(c.links.day || '').slice(0, 200), night: String(c.links.night || '').slice(0, 200) }; if ('disc' in c) C.disc = +c.disc === 0 ? 0 : Math.max(30, Math.min(900, +c.disc || 180));
+      if (['erwachsene', 'familie'].includes(c.style)) C.style = c.style; if (c.table && S.ph === 'lobby') { const pos = {}; for (const p of S.P) { const a = c.table.pos?.[p.id]; if (Array.isArray(a) && a.length === 2 && a.every(x => Number.isFinite(+x))) pos[p.id] = a.map(x => Math.round(Math.max(0, Math.min(100, +x)) * 10) / 10); } C.table = { form: ['rund', 'eck', 'frei'].includes(c.table.form) ? c.table.form : 'rund', pos }; }
+      if (S.ph === 'lobby') { if (['handy', 'klassisch'].includes(c.play)) C.play = c.play; if (['hand', 'handy'].includes(c.vote)) C.vote = c.vote; } if (c.links) C.links = { day: String(c.links.day || '').slice(0, 200), night: String(c.links.night || '').slice(0, 200) }; if ('disc' in c) C.disc = +c.disc === 0 ? 0 : Math.max(30, Math.min(900, +c.disc || 180));
       if (c.min) C.min = Math.max(2, Math.min(8, +c.min || 4)); if (c.opt) for (const k in C.opt) if (k in c.opt) C.opt[k] = c.opt[k] ? 1 : 0;
       if (['empfohlen', 'gemischt', 'selbst'].includes(c.mode)) C.mode = c.mode; if ('wolves' in c) C.wolves = Math.max(0, Math.min(6, +c.wolves || 0)); if ('specials' in c) C.specials = c.specials == null ? null : Math.max(0, Math.min(16, +c.specials || 0));
       if (c.roles) { C.roles = {}; for (const k in c.roles) if (R[k] && +c.roles[k] > 0) C.roles[k] = Math.min(6, Math.floor(+c.roles[k])); }
@@ -468,7 +469,7 @@ export function hostAct(S, m) {
     case 'swap': {
       if (!['lobby', 'end', 'credits'].includes(S.ph)) err('Den Erzähler könnt ihr nur zwischen zwei Runden wechseln.'); const p = get(S, m.id); if (!p?.tok) err('Diese Person braucht ein eigenes Handy.');
       if (S.ph !== 'lobby') hostAct(S, { do: 'again' }); const q = get(S, m.id), old = S.host, n = cleanName(m.n); if (!n) err('Bitte gib deinen Namen ein.'); if (S.P.some(x => x !== q && x.n.toLowerCase() === n.toLowerCase())) err('Diesen Namen gibt es schon.');
-      S.P.splice(S.P.indexOf(q), 1, { id: 'p' + (++S.seq), tok: old, n, an: {}, ph: 0 }); S.host = q.tok; S.claims = []; return;
+      S.P.splice(S.P.indexOf(q), 1, { id: 'p' + (++S.seq), tok: old, n, an: {}, ph: 0 }); const ps = S.cfg.table?.pos; if (ps?.[q.id]) ps['p' + S.seq] = ps[q.id]; S.host = q.tok; S.claims = []; return;
     }
     case 'call': return doCall(S, m.key, m.f);
     case 'next': return next(S, false);
