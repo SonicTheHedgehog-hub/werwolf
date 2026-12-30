@@ -8,7 +8,7 @@ export const RD = {
   dorf: { img: 'Dorfbewohner', d: 'Du hast keine Fähigkeit. Finde die Wölfe und schütze die wichtigen Rollen durch geschicktes Bluffen.' },
   seher: { img: 'Seherin', d: 'Jede Nacht erfährst du, ob eine Person ein Wolf ist.' },
   hexe: { img: 'Hexe', d: 'Du hast einen Heiltrank und einen Todestrank, jeweils einmal pro Spiel.' },
-  nutte: { img: 'Nutte', fimg: 'Uebernachtungsgast', d: 'Du schläfst jede Nacht woanders. Zu Hause erwischt dich niemand, beim Opfer der Wölfe schon. Auch ein Wolf als Gastgeber ist gefährlich, wenn der Erzähler das eingestellt hat.' },
+  nutte: { img: 'Nutte', fimg: 'Uebernachtungsgast', d: 'Du schläfst jede Nacht woanders. Zu Hause erwischt dich niemand, beim Opfer der Wölfe schon. Je nach Einstellung stirbst du auch, wenn dein Gastgeber ein Wolf ist.' },
   nwacht: { img: 'Nachtwaechter', d: 'Du beobachtest jede Nacht ein Haus und erfährst, ob die Person unterwegs war. Scheidest du aus, sehen alle dein Notizbuch.' },
   baer: { img: 'Baerenfuehrer', d: 'Sitzt direkt neben dir ein Wolf, brummt dein Bär morgens für alle hörbar.' },
   fuchs: { img: 'Fuchs', d: 'Einmal pro Spiel schnupperst du an einer Person und ihren beiden Nachbarn. Du erfährst, ob ein Wolf dabei ist.' },
