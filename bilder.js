@@ -2,8 +2,7 @@
 // familie überschreibt einzelne Bilder für den Erzählstil „Familie“.
 const b = n => `bilder/${n}.webp`;
 export const BILDER = {
-  // Fürs Dorftor gibt es noch keine Nacht, deshalb steht dort wieder der Marktplatz
-  nacht: [b('dorf-nacht'), b('muehle-nacht'), b('dorf-nacht')], tag: [b('dorf-tag'), b('muehle-tag'), b('dorftor-tag')],
+  nacht: [b('dorf-nacht'), b('muehle-nacht'), b('dorftor-nacht')], tag: [b('dorf-tag'), b('muehle-tag'), b('dorftor-tag')],
   erzaehler: [b('erzaehler-2'), b('erzaehlerin'), b('erzaehler')], theater: [b('theater')],
   familie: { nacht: [b('dorf-nacht'), b('muehle-nacht')], tag: [b('dorf-tag-familie'), b('muehle-tag-familie')] },
 };

@@ -70,7 +70,7 @@ function kulisse() {
   const fa = V?.style === 'familie' && BILDER.familie || {}, r = Math.max(0, (V?.round || 1) - 1);
   for (const [k, c] of [['nacht', 'n'], ['tag', 'd'], ['theater', 't'], ['erzaehler', 'e']]) {
     const L = fa[k] || BILDER[k] || [], u = L[r % L.length]; if (!u || gemalt[c] === u) continue; gemalt[c] = u;
-    const i = new Image(); i.className = c; i.alt = ''; const alt = $('#scene .' + c)?.tagName === 'IMG'; i.onload = async () => { if (alt && c === 'd' && !isDay()) await new Promise(f => setTimeout(f, 8000)); if (gemalt[c] !== u) return; const o = $('#scene .' + c); if (o) o.replaceWith(i); else $('#scene').append(i); $('#scene').classList.add('gemalt'); }; i.src = u;
+    const i = new Image(); i.className = c; i.alt = ''; const alt = $('#scene .' + c)?.tagName === 'IMG'; i.onload = async () => { if (alt && c === 'd') for (let z = 0; z < 40 && !isDay(); z++) await new Promise(f => setTimeout(f, 200)); if (gemalt[c] !== u) return; const o = $('#scene .' + c); if (o) o.replaceWith(i); else $('#scene').append(i); $('#scene').classList.add('gemalt'); }; i.src = u;
   }
 }
 const rollenbild = p => { const L = (V.style === 'familie' && ROLLEN_FAMILIE[p.r0]) || ROLLEN[p.r0] || []; return L[V.P.filter(q => q.r0 === p.r0).findIndex(q => q.id === p.id) % (L.length || 1)] || null; };
