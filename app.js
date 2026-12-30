@@ -163,7 +163,7 @@ function put(id, html) { const e = document.getElementById(id); if (!e || last[i
 function fit() {
   const p = $('#panel'), t = $('#town'), h = document.querySelector('.board header'); if (!p || !t || !h) return;
   p.style.transform = p.style.marginBottom = p.style.width = p.style.maxWidth = p.style.marginLeft = ''; p.classList.remove('eng'); if (innerWidth < 760) return;
-  const da = innerHeight - h.offsetHeight - t.offsetHeight - innerHeight * .03 - 80, cw = p.parentElement.clientWidth - innerWidth * .06; if (p.offsetHeight <= da || da <= 80) return;
+  const da = innerHeight - h.offsetHeight - t.offsetHeight - innerHeight * .03 - (V.ph === 'credits' ? 26 : 80), cw = p.parentElement.clientWidth - innerWidth * .06; if (p.offsetHeight <= da || da <= 80) return;
   if (p.offsetHeight * .62 > da) p.classList.add('eng');
   // Erst in die Breite gehen, dann verkleinern: So bleibt die Schrift möglichst groß
   let z = 1, w = 0; do { z -= .03; w = Math.min(cw, 1150) / z; p.style.maxWidth = 'none'; p.style.width = w + 'px'; } while (z > .45 && p.offsetHeight * z > da);
@@ -173,7 +173,7 @@ addEventListener('resize', () => role === 'board' && fit());
 function shell(kind, html) { if (app.dataset.k !== kind) { app.dataset.k = kind; for (const k in last) delete last[k]; app.innerHTML = html; scrollTo(0, 0); } }
 function render(o) {
   if (gone || !V) return;
-  kulisse(); $('#scene').classList.toggle('day', !!isDay()); $('#scene').classList.toggle('theater', ['end', 'credits'].includes(V.ph)); $('#scene').classList.toggle('erz', V.who === 'host'); document.body.classList.toggle('quiet', role !== 'board'); document.body.classList.toggle('hell', role === 'board' && !!isDay());
+  kulisse(); $('#scene').classList.toggle('day', !!isDay()); $('#scene').classList.toggle('theater', ['end', 'credits'].includes(V.ph)); $('#scene').classList.toggle('erz', V.who === 'host'); document.body.classList.toggle('quiet', role !== 'board'); document.body.classList.toggle('abspann', role === 'board' && V.ph === 'credits'); document.body.classList.toggle('hell', role === 'board' && !!isDay());
   if (V.who === 'gast') return guest();
   if (role === 'board') return board(o); if (V.who === 'host') return host(o); player(o);
 }
@@ -373,7 +373,7 @@ function credits(vor) {
   const key = p => { const m = p.end.match(/^(Nacht|Tag) (\d+)/); return m ? +m[2] * 2 + (m[1] === 'Tag' ? 1 : 0) : 99; }, wer = [...V.P].sort((a, b) => key(a) - key(b));
   const da = new Set(), spr = new Map(wer.map(p => [p.id, kritik(p, da)]));
   const S = [() => `<div class="akt pan"><p class="in">Vorhang auf für</p><h1>Die Nacht der Werwölfe</h1><p class="krit">Ein Stück in ${V.round} ${V.round === 1 ? 'Akt' : 'Akten'}, gespielt von ${V.P.length} Verdächtigen</p></div>`,
-    ...wer.map(p => () => `<div class="akt pan ${rollenbild(p) ? 'bild' : ''}">${rollenbild(p) ? `<div class="buehnenbild"><img class="gem" src="${rollenbild(p)}" alt="${rn(p.r0)}">${photo(p)}</div>` : `<div class="paar">${photo(p)}${img(p.r0)}</div>`}<div class="wer"><h1>${esc(p.n)}</h1><p class="in">in der Rolle</p><h2>${rn(p.r0)}${p.was && p.r !== p.r0 && p.r0 !== 'engel' ? ', später Werwolf' : p.w && !R[p.r0].w ? ', später Wolf' : ''}</h2></div><p class="krit">${spr.get(p.id)}</p>${zahlen(p)}<p class="soft">${esc(p.end)}</p>${V.titles.filter(t => t.id === p.id).map(t => `<div class="preis">${esc(t.t)}: ${esc(t.d)}</div>`).join('')}</div>`),
+    ...wer.map(p => () => `<div class="akt pan ${rollenbild(p) ? 'bild' : ''}">${rollenbild(p) ? `<div class="buehnenbild"><img class="gem" src="${rollenbild(p)}" alt="${rn(p.r0)}">${photo(p)}</div>` : `<div class="paar">${photo(p)}${img(p.r0)}</div>`}<div class="wer"><h1>${esc(p.n)}</h1><p class="in">in der Rolle</p><h2>${rn(p.r0)}${p.was && p.r !== p.r0 && p.r0 !== 'engel' ? ', später Werwolf' : p.w && !R[p.r0].w ? ', später Wolf' : ''}</h2></div><p class="krit">${spr.get(p.id)}</p>${zahlen(p)}<p class="soft">${esc(p.end)}</p><div class="preise">${V.titles.filter(t => t.id === p.id).map(t => `<div class="preis">${esc(t.t)}: ${esc(t.d)}</div>`).join('')}</div></div>`),
     () => `<div class="akt pan"><h1>Applaus für alle!</h1><h2>${esc(winText())}</h2><div class="alle">${wer.map(p => photo(p)).join('')}</div></div>`, () => `<div class="pan stat">${statistik(1)}</div>`];
   if (!credits.pre) { credits.pre = 1; wer.forEach(p => { const u = rollenbild(p); if (u) new Image().src = u; }); }
   if (vor && cred.i >= S.length) return;
@@ -386,10 +386,10 @@ function credits(vor) {
     const alt = e.firstElementChild, ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches;
     if (alt && !ruhig) {
       const q = alt.getBoundingClientRect(), w = document.createElement('div'), b = alt.offsetWidth; w.className = 'abgang'; w.style.cssText = `left:${q.left}px;top:${q.top}px`;
-      alt.classList.remove('rein'); alt.style.cssText = `width:${b}px;max-width:none;animation:none;transform-origin:0 0;transform:scale(${q.width / b})`; w.append(alt); document.body.append(w); setTimeout(() => w.remove(), 1250); neu.classList.add('rein');
+      alt.classList.remove('rein'); alt.style.cssText = `width:${b}px;max-width:none;animation:none;transform-origin:0 0;transform:scale(${q.width / b})`; w.append(alt); document.body.append(w); setTimeout(() => w.remove(), 2250); neu.classList.add('rein');
     }
     e.replaceChildren(neu); fit(); if (n && n < S.length - 1) T.applaus(n === S.length - 2 ? 5 : 2.6);
-    cred.t = cred.i < S.length ? setTimeout(show, n ? 9500 : 5000) : 1;
+    cred.t = cred.i < S.length ? setTimeout(show, n ? 10500 : 5500) : 1;
   };
   cred.t = 1; show();
 }
