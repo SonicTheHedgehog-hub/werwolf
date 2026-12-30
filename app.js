@@ -69,7 +69,7 @@ const gemalt = {};
 function kulisse() {
   const fa = V?.style === 'familie' && BILDER.familie || {}, r = Math.max(0, (V?.round || 1) - 1);
   for (const [k, c] of [['nacht', 'n'], ['tag', 'd'], ['theater', 't'], ['erzaehler', 'e']]) {
-    const L = fa[k] || BILDER[k] || [], u = L[r % L.length]; if (!u || gemalt[c] === u) continue; gemalt[c] = u;
+    const L = fa[k] || BILDER[k] || [], u = c === 't' && innerWidth > innerHeight && innerWidth >= 900 ? BILDER.theaterQuer : L[r % L.length]; if (!u || gemalt[c] === u) continue; gemalt[c] = u;
     const i = new Image(); i.className = c; i.alt = ''; const alt = $('#scene .' + c)?.tagName === 'IMG'; i.onload = async () => { if (alt && c === 'd') for (let z = 0; z < 40 && !isDay(); z++) await new Promise(f => setTimeout(f, 200)); if (gemalt[c] !== u) return; const o = $('#scene .' + c); if (o) o.replaceWith(i); else $('#scene').append(i); $('#scene').classList.add('gemalt'); }; i.src = u;
   }
 }
@@ -375,7 +375,7 @@ function credits(vor) {
   const S = [() => `<div class="akt pan"><p class="in">Vorhang auf für</p><h1>Die Nacht der Werwölfe</h1><p class="krit">Ein Stück in ${V.round} ${V.round === 1 ? 'Akt' : 'Akten'}, gespielt von ${V.P.length} Verdächtigen</p></div>`,
     ...wer.map(p => () => `<div class="akt pan ${rollenbild(p) ? 'bild' : ''}">${rollenbild(p) ? `<div class="buehnenbild"><img class="gem" src="${rollenbild(p)}" alt="${rn(p.r0)}">${photo(p)}</div>` : `<div class="paar">${photo(p)}${img(p.r0)}</div>`}<div class="info"><div class="wer"><h1>${esc(p.n)}</h1><p class="in">in der Rolle</p><h2>${rn(p.r0)}${p.was && p.r !== p.r0 && p.r0 !== 'engel' ? ', später Werwolf' : p.w && !R[p.r0].w ? ', später Wolf' : ''}</h2></div><p class="krit">${spr.get(p.id)}</p>${zahlen(p)}<p class="soft">${esc(p.end)}</p><div class="preise">${V.titles.filter(t => t.id === p.id).map(t => `<div class="preis">${esc(t.t)}: ${esc(t.d)}</div>`).join('')}</div></div></div>`),
     () => `<div class="akt pan"><h1>Applaus für alle!</h1><h2>${esc(winText())}</h2><div class="alle">${wer.map(p => photo(p)).join('')}</div></div>`, () => `<div class="pan stat">${statistik(1)}</div>`];
-  if (!credits.pre) { credits.pre = 1; const hu = new Image(); hu.id = 'huhn'; hu.alt = ''; hu.src = 'bilder/theater-huhn.webp'; document.body.append(hu); wer.forEach(p => { const u = rollenbild(p); if (u) new Image().src = u; }); }
+  if (!credits.pre) { credits.pre = 1; const hu = new Image(); hu.id = 'huhn'; hu.alt = ''; hu.src = 'bilder/theater-ebene.webp'; document.body.append(hu); wer.forEach(p => { const u = rollenbild(p); if (u) new Image().src = u; }); }
   if (vor && cred.i >= S.length) return;
   // Die alte Szene gleitet nach rechts hinaus, die neue kommt von links. Das neue Bild ist vorher fertig geladen, damit nichts ruckelt
   const show = async () => {
