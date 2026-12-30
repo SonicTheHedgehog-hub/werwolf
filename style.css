@@ -111,3 +111,4 @@ dialog{border:0;border-radius:20px;background:var(--pan);color:var(--ink);max-wi
 body.hell .board header #bh{background:#0d2a24e0;padding:4px 16px 6px;margin:-4px 0;border-radius:14px;width:fit-content}
 .board .hs small{background:#071512e8;border-radius:0 0 8px 8px;width:fit-content;max-width:100%;margin:-3px auto 0;padding:2px 8px}
 .eng .huge,.eng .flip,.eng .flip img{height:150px!important}.eng .huge{width:150px!important}.eng .flip,.eng .flip img{width:107px!important}
+.rbild{aspect-ratio:3/2;border-radius:14px;overflow:hidden;background:#071512;display:grid;place-items:center;font-size:26px}.rbild img{width:100%;height:100%;object-fit:cover;filter:brightness(.8)}.rbild img.hell{filter:brightness(.6)}

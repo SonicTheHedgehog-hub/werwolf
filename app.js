@@ -108,6 +108,12 @@ function deadHead(why) {
   return `<h2>${gone1()}: ${names(V.fresh)}</h2>${why ? V.fresh.map(id => `<div class="row nw">${photo(P(id), 'ph big')}${img(P(id).r, 'k mid')}<div><h3>${nm(id)}</h3><p>war ${rn(P(id).r)}${P(id).was && P(id).was !== P(id).r ? ', früher ' + rn(P(id).was) : ''}</p><p class="soft">${esc(V.sec[id].d)}</p></div></div>`).join('') : ''}`;
 }
 function qr(x) { const q = window.qrcode(0, 'M'); q.addData(x); q.make(); return `<div class="qr">${q.createSvgTag({ scalable: true, margin: 0 })}</div>`; }
+// Gemaltes Rollenbild am eigenen Handy. Der Platz ist bei allen Rollen gleich groß, damit die Lücke nichts verrät
+const bildAn = () => store('bild') !== 0;
+function meinBild(k) {
+  const L = (V.style === 'familie' && ROLLEN_FAMILIE[k]) || ROLLEN[k] || [], u = L[V.P.findIndex(p => p.id === V.me.id) % (L.length || 1)];
+  return (bildAn() ? `<div class="sec rbild">${u ? `<img class="${R[k].day ? 'hell' : ''}" src="${u}" alt="" draggable="false">` : `<b>${rn(k)}</b>`}</div>` : '') + `<div><button class="small" data-a="bildan" aria-pressed="${bildAn()}">Gemaltes Bild ${bildAn() ? 'ausblenden' : 'dazu zeigen'}</button></div>`;
+}
 const card = (k, id = 'card') => `<button class="card" id="${id}" aria-label="Karte gedrückt halten"><span><img src="karten/Rueckseite-Siegel.webp" alt="" draggable="false"><img class="${R[k].day ? 'hell' : ''}" src="${roleImg(k, V.style)}" alt="${rn(k)}" draggable="false"></span></button>`;
 function clock() { const t = V?.tm; if (!t) return null; const l = Math.max(0, Math.ceil(t.end ? (t.end - Date.now() - off) / 1000 : t.left)); return { l, s: Math.floor(l / 60) + ':' + String(l % 60).padStart(2, '0'), run: !!t.end }; }
 let rang = null;
@@ -225,7 +231,7 @@ function player() {
     b = V.done ? `<p>${V.n.wait ? `Danke. Es fehlen noch ${V.n.wait} von ${V.n.all}.` : 'Danke, alle sind fertig.'}</p>` : '<button class="go" data-a="checked">Alles richtig</button>';
   } else if (V.ph === 'roles') {
     top = `<h1>Deine Karte</h1><p>Halte die Karte gedrückt. Lässt du los, dreht sie sich wieder um.</p>`;
-    body = `${card(me.r)}<div class="sec pan"><h3>${rn(me.r)}</h3><p>${esc(RD[me.r].d)}</p>${me.info.map(x => `<p><b>${esc(x)}</b></p>`).join('')}</div>`;
+    body = `${card(me.r)}${meinBild(me.r)}<div class="sec pan"><h3>${rn(me.r)}</h3><p>${esc(RD[me.r].d)}</p>${me.info.map(x => `<p><b>${esc(x)}</b></p>`).join('')}</div>`;
     b = t ? '<button class="go" data-a="ok">Gemerkt</button>' : '<p>Warte auf die anderen. Du kannst die Karte noch einmal ansehen.</p>';
   } else if (['end', 'credits'].includes(V.ph)) {
     const w = V.titles.filter(x => x.id === me.id), q = P(me.id);
@@ -260,7 +266,7 @@ let anT; async function saveAn() { clearTimeout(anT); if (!ui.an) return true; i
 const newsBox = () => { const n = V.me.news.filter(x => x.rd === V.round); return n.length ? `<div class="pan"><h3>Neu heute Nacht</h3>${n.map(x => `<p>${esc(x.x)}</p>`).join('')}</div>` : ''; };
 const said = () => V.said?.length ? `<div class="pan" style="text-align:left">${V.said.map(x => `<p><b>${nm(x.id)}:</b> ${esc(x.x)}</p>`).join('')}</div>` : '';
 const last5 = () => V.word ? `<div class="paper"><small>Das Geisterwort</small><p>${esc(V.word)}</p></div>` : '';
-const mine = () => `<div class="pan"><h3>Meine Geheimnisse</h3><p class="soft">Gedrückt halten, um alles zu sehen.</p>${card(V.me.r)}<div class="sec" style="display:grid;gap:10px"><p><b>${rn(V.me.r)}${V.me.was && V.me.was !== V.me.r ? ', früher ' + rn(V.me.was) : ''}${V.me.w && !R[V.me.r].w ? ', jetzt ein Wolf' : ''}.</b> ${esc(RD[V.me.r].d)}</p>${V.env && V.env.k !== 'leer' ? `<p><b>${{ tip: 'Tipp', bluff: 'Falscher Tipp', auf: 'Auftrag', zwang: 'Zwang' }[V.env.k]}:</b> ${esc(V.env.x)}</p>` : ''}${V.me.love ? `<p><b>Liebe:</b> ${nm(V.me.love)}</p>` : ''}${V.me.info.map(x => `<p>${esc(x)}</p>`).join('')}${V.me.news.slice(-6).reverse().map(x => `<p class="soft">Nacht ${x.rd}: ${esc(x.x)}</p>`).join('')}</div></div>`;
+const mine = () => `<div class="pan"><h3>Meine Geheimnisse</h3><p class="soft">Gedrückt halten, um alles zu sehen.</p>${card(V.me.r)}${meinBild(V.me.r)}<div class="sec" style="display:grid;gap:10px"><p><b>${rn(V.me.r)}${V.me.was && V.me.was !== V.me.r ? ', früher ' + rn(V.me.was) : ''}${V.me.w && !R[V.me.r].w ? ', jetzt ein Wolf' : ''}.</b> ${esc(RD[V.me.r].d)}</p>${V.env && V.env.k !== 'leer' ? `<p><b>${{ tip: 'Tipp', bluff: 'Falscher Tipp', auf: 'Auftrag', zwang: 'Zwang' }[V.env.k]}:</b> ${esc(V.env.x)}</p>` : ''}${V.me.love ? `<p><b>Liebe:</b> ${nm(V.me.love)}</p>` : ''}${V.me.info.map(x => `<p>${esc(x)}</p>`).join('')}${V.me.news.slice(-6).reverse().map(x => `<p class="soft">Nacht ${x.rd}: ${esc(x.x)}</p>`).join('')}</div></div>`;
 function fields(t) {
   return t.f.map(f => {
     const v = sel[f.k]; let h = f.label ? `<h3>${esc(f.label)}</h3>` : ''; if (f.hint) h += `<p class="soft">${esc(f.hint)}</p>`;
@@ -592,6 +598,7 @@ document.addEventListener('click', async e => {
     case 'duck': return hostSend('duck', { on: !V.duck }); case 'kreis': ui.kreis = v === '1'; try { localStorage.setItem('ww-kreis', v); } catch { } return render(V);
     case 'person': { const p = P(v), x = V.sec[v], d = $('#dlg'), t = detail(v); d.innerHTML = `<div class="show">${photo(p)}<h2>${esc(p.n)}</h2>${img(x.r)}<p>${t || 'Keine Besonderheiten'}</p><button data-a="close">Verdecken</button></div>`; if (!d.open) d.showModal(); return; }
     case 'weiter': return credits(1);
+    case 'bildan': store('bild', bildAn() ? 0 : 1); return render(V);
     case 'zeigab': { soundOn(); if (V.ph === 'end' && !await hostSend('next')) return; credStop(); bphase = ''; role = 'board'; tok = ''; return connect(); }
     case 'zuerz': { const t = (store('host') || {})[code]; if (!t) return; credStop(); T.stop?.(); role = 'host'; tok = t; return connect(); }
     case 'peek': ui.roles = !ui.roles; return render(V);
