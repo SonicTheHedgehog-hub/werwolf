@@ -131,3 +131,5 @@ body.hell .board header #bh{background:#0d2a24e0;padding:4px 16px 6px;margin:-4p
 #huhn{display:none}
 @media(min-width:900px) and (orientation:landscape){body.abspann #cred{left:0}body.abspann:not(.ohnehuhn) #huhn{display:block;position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:5;pointer-events:none;filter:drop-shadow(0 6px 14px #000a)}
 .akt.bild{--pw:min(85vw,calc((100dvh - 120px)*1.5));--w:max(100vw,150dvh);width:var(--pw)}.akt.bild .buehnenbild .ph{left:auto;right:24px}.akt.bild .info{left:calc(var(--pw)/2 - var(--w)*.255 + 20px);right:226px}.akt:not(.bild){padding-left:150px;padding-right:150px}.abgang{z-index:4}}
+/* Rundherum bleibt Bühne sichtbar */
+@media(min-width:900px) and (orientation:landscape){.akt.bild{--pw:min(71vw,calc((100dvh - 210px)*1.5))}.akt.bild .buehnenbild .ph{height:150px;right:20px;bottom:20px}.akt.bild .info{right:188px;bottom:18px;gap:5px 14px}.akt.bild .wer h1{font-size:46px}.akt.bild .wer h2{font-size:28px}.akt.bild .krit{font-size:22px}.akt.bild .zahl{gap:0 16px}.akt.bild .zahl span{font-size:16px}.akt.bild .soft{font-size:18px}.akt.bild .preis{font-size:16px;padding:4px 10px}}
