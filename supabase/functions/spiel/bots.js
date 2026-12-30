@@ -5,7 +5,7 @@ const rnd = a => a[Math.floor(Math.random() * a.length)];
 const shuf = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const NAMEN = ['Kunibert', 'Walpurga', 'Ottokar', 'Hedwig', 'Balthasar', 'Rosalinde', 'Korbinian', 'Adelheid', 'Eusebius', 'Friedegund', 'Leopold', 'Gundula', 'Theobald', 'Irmgard', 'Wendelin', 'Kreszenz', 'Ignaz', 'Notburga', 'Severin', 'Apollonia'];
 
-const score = (S, id) => (S.clues || []).reduce((a, c) => a + (c.i.includes(id) ? 1 / c.i.length : -.03), 0) + Math.random() * .35 + (S.bots?.[id] || 0);
+const score = (S, id) => (S.clues || []).reduce((a, c) => a + (c.i.includes(id) ? 1 / c.i.length : -.03), 0) + Math.random() * .35 + (S.bots?.[id] || 0) + (S.ali && !S.ali.some(a => a.s === id) ? .2 : 0);
 export function bot(S, p) {
   const t = task(S, p); if (!t) return false; const f = {};
   for (const q of t.f) {
@@ -21,6 +21,7 @@ export function bot(S, p) {
     else if (q.t === 'toggle') f[q.k] = Math.random() < .5;
     else f[q.k] = 'Ich vertraue dir.';
   }
+  if (t.key === 'alibi') { const a = p.ali, q = a.t && get(S, a.t); f.o = String(q ? q.ali.o : a.o); f.s = q ? (Math.random() < .6 ? [q.id] : []) : a.s ? [a.s] : []; }
   playerAct(S, p, { do: 'act', key: t.key, f }); return true;
 }
 export function addBot(S) {
@@ -40,6 +41,7 @@ export function runBots(S) {
   // Ausgeschiedene Computerspieler wetten und spuken einmal pro Tag mit
   const G = S.ghost, day = S.ph === 'day', L = S.P.filter(p => p.alive), k = S.round + S.ph + (day && S.sub === 'dusk' ? 'x' : '');
   if (G && G.bk !== k && L.length && (!day || ['dawn', 'dusk'].includes(S.sub))) { G.bk = k; for (const p of S.P) if (p.bot && !p.alive && !S.hid.includes(p.id)) for (const q of day ? S.sub === 'dawn' ? ['d', 'n'] : ['s'] : []) try { playerAct(S, p, { do: 'geist', k: q, x: q === 's' ? rnd(G.so) : rnd(L).id }); } catch { /* ausgeschaltet */ } }
+  if (S.zk !== S.round + S.ph && ['night', 'day'].includes(S.ph)) { S.zk = S.round + S.ph; for (const p of S.P) if (p.bot && p.alive && Math.random() < .07) { const o = L.filter(q => q !== p && !(p.w && q.w)).map(q => [q.id, score(S, q.id)]).sort((a, b) => b[1] - a[1]).map(x => x[0]), k = rnd(['w3', 'w1', 'l1', 'g1']); try { playerAct(S, p, { do: 'zettel', k, x: k === 'g1' ? o.slice(-1) : o.slice(0, k === 'w3' ? 3 : 1) }); } catch { /* ausgeschaltet */ } } }
   if (S.ph !== 'day') { S.said = null; return; }
   if (S.sub === 'talk' && !S.said) S.said = shuf(S.P.filter(p => p.bot && p.alive)).slice(0, 5).map(p => {
     if (Math.random() < .25) return { id: p.id, x: rnd(PASS) };

@@ -11,7 +11,7 @@ export const RD = {
   nutte: { img: 'Nutte', fimg: 'Uebernachtungsgast', d: 'Du schläfst jede Nacht woanders. Zu Hause erwischt dich niemand, beim Opfer der Wölfe schon. Je nach Einstellung stirbst du auch, wenn dein Gastgeber ein Wolf ist.' },
   nwacht: { img: 'Nachtwaechter', d: 'Du beobachtest jede Nacht ein Haus und erfährst, ob die Person unterwegs war. Scheidest du aus, sehen alle dein Notizbuch.' },
   baer: { img: 'Baerenfuehrer', d: 'Sitzt direkt neben dir ein Wolf, brummt dein Bär morgens für alle hörbar.' },
-  fuchs: { img: 'Fuchs', d: 'Einmal pro Spiel schnupperst du an einer Person und ihren beiden Nachbarn. Du erfährst, ob ein Wolf dabei ist.' },
+  fuchs: { img: 'Fuchs', d: 'Nachts schnupperst du an einer Person und ihren beiden Nachbarn. Ist ein Wolf dabei, darfst du nächste Nacht wieder. Ist keiner dabei, verlierst du deine Kraft.' },
   amor: { img: 'Amor', d: 'In der ersten Nacht verkuppelst du zwei Personen. Danach spielst du wie ein Dorfbewohner.' },
   ritter: { img: 'Ritter', d: 'Fressen dich die Wölfe, stirbt eine Nacht später der nächste Wolf im Uhrzeigersinn.' },
   schwester: { img: 'Schwestern', d: 'Du kennst deine Schwester und kannst ihr vertrauen. Jede zweite Nacht könnt ihr euch eine Nachricht schicken.' },
