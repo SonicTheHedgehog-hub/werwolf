@@ -348,18 +348,21 @@ function startCount() {
   me.t = setTimeout(next, 1600);
 }
 /* Der Abspann als Theaterabend: jede Person kommt einmal auf die Bühne */
-function kritik(p) {
-  const x = V.stat[p.id] || {}, wolf = p.w || R[p.r0].w, lebt = p.end === 'Hat überlebt', tag = /hingerichtet|verbannt/.test(p.end), h = [...p.n].reduce((a, c) => a + c.charCodeAt(0), V.round), w = a => a[h % a.length];
-  if (/^Nacht 1:/.test(p.end)) return w(['Ein kurzer Auftritt, aber was für ein Abgang.', 'Kam, legte sich schlafen und verpasste den Rest des Stücks.', 'Der Auftritt war kurz. Die Lücke danach war riesig.']);
-  if (wolf && lebt) return w(['So harmlos hat noch niemand geschaut. Das ganze Dorf fiel darauf herein.', 'Tagsüber besorgt, nachts hungrig. Eine Glanzleistung.', 'Hat gelogen, ohne rot zu werden. Bitte nie Geld leihen.']);
-  if (wolf && tag) return w(['Vergaß im entscheidenden Moment, unschuldig zu schauen.', 'Ein Wolf im Schafspelz, aber der Reißverschluss stand offen.', 'Stark gespielt, bis das Dorf genauer hinsah.']);
-  if (wolf) return w(['Auch Wölfe haben manchmal Pech.', 'Mit diesem Abgang hatte das Rudel nicht gerechnet.']);
-  if (x.st >= 2 && x.tr === x.st) return w(['Jede Stimme ein Treffer. Hat da jemand ins Textbuch geschaut?', 'Eine Nase wie ein Spürhund. Jede einzelne Stimme traf einen Wolf.']);
-  if (x.sus >= 4) return w(['Völlig unschuldig und trotzdem ständig verdächtigt. Das liegt bestimmt am Gesicht.', 'Hat nichts getan. Geglaubt hat es leider niemand.']);
-  if (x.st >= 2 && !x.tr) return w(['Stimmte mit voller Überzeugung ab. Leider immer für die Falschen.', 'Die Wölfe bedanken sich herzlich für die Unterstützung.']);
-  if (lebt) return w(['Steht am Ende noch auf der Bühne. Das schaffen nicht viele.', 'Überlebt! Vielleicht Können, vielleicht Glück. Das Publikum nimmt beides.']);
-  if (tag) return w(['Vom eigenen Dorf ausgebuht und trotzdem mit Haltung abgegangen.', 'Die letzte Rede war gut. Nur zugehört hat niemand.']);
-  return w(['Wurde vermisst. Zumindest vom Bäcker.', 'Ein solider Auftritt mit plötzlichem Ende.', 'Ging viel zu früh. Das Publikum verlangt eine Zugabe.']);
+// Jeder Spruch kommt im selben Abspann nur einmal vor, solange noch passende übrig sind
+function kritik(p, da) {
+  const x = V.stat[p.id] || {}, wolf = p.w || R[p.r0].w, lebt = p.end === 'Hat überlebt', tag = /hingerichtet|verbannt/.test(p.end), h = [...p.n].reduce((a, c) => a + c.charCodeAt(0), V.round), L = [], w = a => { L.push(a.map((_, i) => a[(h + i) % a.length])); };
+  if (/^Nacht 1:/.test(p.end)) w(['Ein kurzer Auftritt, aber was für ein Abgang.', 'Kam, legte sich schlafen und verpasste den Rest des Stücks.', 'Der Auftritt war kurz. Die Lücke danach war riesig.']);
+  if (wolf && lebt) w(['So harmlos hat noch niemand geschaut. Das ganze Dorf fiel darauf herein.', 'Tagsüber besorgt, nachts hungrig. Eine Glanzleistung.', 'Hat gelogen, ohne rot zu werden. Bitte nie Geld leihen.', 'Das Dorf hätte schwören können, dass hier alles stimmt.']);
+  if (wolf && tag) w(['Vergaß im entscheidenden Moment, unschuldig zu schauen.', 'Ein Wolf im Schafspelz, aber der Reißverschluss stand offen.', 'Stark gespielt, bis das Dorf genauer hinsah.', 'Hatte für alles eine Erklärung. Außer für die Pfotenabdrücke.', 'Fast perfekt getarnt. Das Heulen hätte nicht sein müssen.']);
+  if (wolf && !lebt) w(['Auch Wölfe haben manchmal Pech.', 'Mit diesem Abgang hatte das Rudel nicht gerechnet.', 'Der Jäger wurde kurz selbst zur Beute.']);
+  if (x.st >= 2 && x.tr === x.st) w(['Jede Stimme ein Treffer. Hat da jemand ins Textbuch geschaut?', 'Eine Nase wie ein Spürhund. Jede einzelne Stimme traf einen Wolf.']);
+  if (!wolf && x.sus >= 4) w(['Völlig unschuldig und trotzdem ständig verdächtigt. Das liegt bestimmt am Gesicht.', 'Hat nichts getan. Geglaubt hat es leider niemand.', 'Der Lieblingsverdächtige des Abends. Mit Abstand.', 'Hat sich so oft verteidigt, dass es schon verdächtig klang.', 'Unschuldig wie ein Lamm. Leider mit dem Blick eines Wolfs.']);
+  if (x.st >= 2 && !x.tr) w(['Stimmte mit voller Überzeugung ab. Leider immer für die Falschen.', 'Die Wölfe bedanken sich herzlich für die Unterstützung.', 'Hatte immer einen Verdacht. Nur nie den richtigen.', 'Zielte mutig und traf zuverlässig daneben.']);
+  if (lebt) w(['Steht am Ende noch auf der Bühne. Das schaffen nicht viele.', 'Überlebt! Vielleicht Können, vielleicht Glück. Das Publikum nimmt beides.', 'Blieb bis zum Schluss. Jemand muss ja die Hühner füttern.', 'Hat alles überstanden und tut jetzt so, als wäre das geplant gewesen.', 'Schlief jede Nacht tief und fest. Beneidenswert.']);
+  if (tag) w(['Vom eigenen Dorf ausgebuht und trotzdem mit Haltung abgegangen.', 'Die letzte Rede war gut. Nur zugehört hat niemand.', 'Das Dorf war sich sicher. Das Dorf lag falsch.', 'Ging erhobenen Hauptes. Das Dorf schaut seitdem auf den Boden.']);
+  if (!wolf && !lebt && !tag) w(['Wurde vermisst. Zumindest vom Bäcker.', 'Ein solider Auftritt mit plötzlichem Ende.', 'Ging viel zu früh. Das Publikum verlangt eine Zugabe.', 'Hinterließ eine offene Tür und viele Fragen.', 'Wollte nur kurz nachsehen, was da draußen ist.']);
+  if (!wolf) w(['Spielte seine Rolle mit Herz. Welche Rolle, war nicht immer klar.', 'Hatte einen Plan. Er blieb bis zuletzt geheim.', 'Trug zur Verwirrung bei. Und zwar erheblich.', 'Das Huhn war sichtlich beeindruckt.', 'Nächstes Mal bitte mit eigener Garderobe.']);
+  const alle = L.flat(), x1 = alle.find(t => !da.has(t)) || alle[0]; da.add(x1); return x1;
 }
 function zahlen(p) {
   const x = V.stat[p.id] || {}, m = p.end.match(/^(Nacht|Tag) (\d+)/), nn = m ? +m[2] - (m[1] === 'Nacht' ? 1 : 0) : V.round, o = [`${nn} ${nn === 1 ? 'Nacht' : 'Nächte'} überstanden`]; if (x.sus) o.push(`${x.sus}-mal verdächtigt`); if (x.st) o.push(`${x.tr} von ${x.st} Stimmen gegen Wölfe`); if (x.auf) o.push(`${x.auf} ${x.auf === 1 ? 'Auftrag' : 'Aufträge'} geschafft`); if (p.love) o.push('verliebt in ' + nm(p.love));
@@ -368,8 +371,9 @@ function zahlen(p) {
 function credits(vor) {
   if (cred.t && !vor) return; clearTimeout(cred.t);
   const key = p => { const m = p.end.match(/^(Nacht|Tag) (\d+)/); return m ? +m[2] * 2 + (m[1] === 'Tag' ? 1 : 0) : 99; }, wer = [...V.P].sort((a, b) => key(a) - key(b));
+  const da = new Set(), spr = new Map(wer.map(p => [p.id, kritik(p, da)]));
   const S = [() => `<div class="akt pan"><p class="in">Vorhang auf für</p><h1>Die Nacht der Werwölfe</h1><p class="krit">Ein Stück in ${V.round} ${V.round === 1 ? 'Akt' : 'Akten'}, gespielt von ${V.P.length} Verdächtigen</p></div>`,
-    ...wer.map(p => () => `<div class="akt pan ${rollenbild(p) ? 'bild' : ''}">${rollenbild(p) ? `<div class="buehnenbild"><img class="gem" src="${rollenbild(p)}" alt="${rn(p.r0)}">${photo(p)}${img(p.r0)}</div>` : `<div class="paar">${photo(p)}${img(p.r0)}</div>`}<div class="wer"><h1>${esc(p.n)}</h1><p class="in">in der Rolle</p><h2>${rn(p.r0)}${p.was && p.r !== p.r0 && p.r0 !== 'engel' ? ', später Werwolf' : p.w && !R[p.r0].w ? ', später Wolf' : ''}</h2></div><p class="krit">${kritik(p)}</p>${zahlen(p)}<p class="soft">${esc(p.end)}</p>${V.titles.filter(t => t.id === p.id).map(t => `<div class="preis">${esc(t.t)}: ${esc(t.d)}</div>`).join('')}</div>`),
+    ...wer.map(p => () => `<div class="akt pan ${rollenbild(p) ? 'bild' : ''}">${rollenbild(p) ? `<div class="buehnenbild"><img class="gem" src="${rollenbild(p)}" alt="${rn(p.r0)}">${photo(p)}</div>` : `<div class="paar">${photo(p)}${img(p.r0)}</div>`}<div class="wer"><h1>${esc(p.n)}</h1><p class="in">in der Rolle</p><h2>${rn(p.r0)}${p.was && p.r !== p.r0 && p.r0 !== 'engel' ? ', später Werwolf' : p.w && !R[p.r0].w ? ', später Wolf' : ''}</h2></div><p class="krit">${spr.get(p.id)}</p>${zahlen(p)}<p class="soft">${esc(p.end)}</p>${V.titles.filter(t => t.id === p.id).map(t => `<div class="preis">${esc(t.t)}: ${esc(t.d)}</div>`).join('')}</div>`),
     () => `<div class="akt pan"><h1>Applaus für alle!</h1><h2>${esc(winText())}</h2><div class="alle">${wer.map(p => photo(p)).join('')}</div></div>`, () => `<div class="pan stat">${statistik(1)}</div>`];
   if (!credits.pre) { credits.pre = 1; wer.forEach(p => { const u = rollenbild(p); if (u) new Image().src = u; }); }
   if (vor && cred.i >= S.length) return;
