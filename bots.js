@@ -1,5 +1,5 @@
 // Computerspieler (COM): antworten auf Aufgaben und sagen in der Diskussion einen Satz
-import { task, get, playerAct } from './engine.js';
+import { task, get, playerAct, FRAGE } from './engine.js';
 import { fragen } from './fragen.js';
 const rnd = a => a[Math.floor(Math.random() * a.length)];
 const shuf = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -10,7 +10,7 @@ export function bot(S, p) {
   const t = task(S, p); if (!t) return false; const f = {};
   for (const q of t.f) {
     if (q.t === 'pick') {
-      let o = shuf(q.opts); const hunt = ['sus', 'x', 'gift', 'see'].includes(q.k);
+      let o = shuf(q.opts); const hunt = ['sus', 'x', 'gift', 'see', 'rab'].includes(q.k);
       if (hunt && Math.random() < .5) o = o.map(i => [i, score(S, i)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
       if (p.w && q.k === 'x' && t.key !== 'succ') o = [...o.filter(i => !get(S, i).w), ...o];
       if (q.k === 'x' && S.bots && !p.w && Math.random() < .7) { const k = o.find(i => S.bots[i] > 2 && get(S, i).alive); if (k) o = [k, ...o]; }
@@ -22,6 +22,7 @@ export function bot(S, p) {
     else f[q.k] = 'Ich vertraue dir.';
   }
   if (t.key === 'alibi') { const a = p.ali, q = a.t && get(S, a.t); f.o = String(q ? q.ali.o : a.o); f.s = q ? (Math.random() < .6 ? [q.id] : []) : a.s ? [a.s] : []; }
+  if (t.key === 'buerge') { const o = t.f[0].opts, k = p.w && Math.random() < .5 ? o.find(i => get(S, i).w) : null; f.x = [k || o.map(i => [i, score(S, i)]).sort((a, b) => a[1] - b[1])[0][0]]; }
   playerAct(S, p, { do: 'act', key: t.key, f }); return true;
 }
 export function addBot(S) {
@@ -38,6 +39,8 @@ export function runBots(S) {
     if (S.ph === 'roles') S.P.forEach(p => { if (p.man) S.done[p.id] = 1; });
     const p = S.P.find(p => p.bot && task(S, p)); if (!p) break; bot(S, p);
   }
+  const ge = S.ask?.q && S.ask.a == null && get(S, S.ask.id); if (ge?.bot) { const w = FRAGE[S.ask.q][1](S); playerAct(S, ge, { do: 'antwort', x: ge.w && Math.random() < .5 ? !w : w }); }
+  if (S.ph === 'day' && S.sub === 'vote' && S.bk2 !== S.round) { S.bk2 = S.round; const q = S.P.find(p => p.bot && p.alive && p.r === 'richter'); if (q && Math.random() < .3) try { playerAct(S, q, { do: 'richter' }); } catch { /* schon genutzt */ } }
   // Ausgeschiedene Computerspieler wetten und spuken einmal pro Tag mit
   const G = S.ghost, day = S.ph === 'day', L = S.P.filter(p => p.alive), k = S.round + S.ph + (day && S.sub === 'dusk' ? 'x' : '');
   if (G && G.bk !== k && L.length && (!day || ['dawn', 'dusk'].includes(S.sub))) { G.bk = k; for (const p of S.P) if (p.bot && !p.alive && !S.hid.includes(p.id)) for (const q of day ? S.sub === 'dawn' ? ['d', 'n'] : ['s'] : []) try { playerAct(S, p, { do: 'geist', k: q, x: q === 's' ? rnd(G.so) : rnd(L).id }); } catch { /* ausgeschaltet */ } }

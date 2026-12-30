@@ -29,3 +29,7 @@ Partyspiel für 5 bis 20 Personen im selben Raum: Jeder spielt am eigenen Handy,
 ## Datenschutz
 
 Rollen verlassen den Server nur für das Gerät, das sie sehen darf. Fotos und Spielstände werden gelöscht, wenn der Erzähler das Spiel beendet, sonst automatisch nach sechs bis sieben Stunden ohne Aktivität.
+
+## Server einspielen
+
+Die Edge Function `spiel` lädt `engine.js` und `bots.js` beim Einspielen aus einem festen Commit dieses Repos (`cdn.jsdelivr.net/gh/…@<commit>/…`). Nach Änderungen an den Regeln: erst pushen, dann die Function mit dem neuen Commit neu einspielen.
