@@ -24,8 +24,8 @@ export const R = {
   alte: { n: 'Der Alte', day: 1 },
   jaeger: { n: 'Jäger', day: 1 },
   rabe: { n: 'Rabe' },
-  heiler: { n: 'Heiler' },
-  depp: { n: 'Dorfdepp', day: 1 },
+  heiler: { n: 'Mönch' },
+  depp: { n: 'Dorftrottel', day: 1 },
   richter: { n: 'Stotternder Richter', day: 1 },
   floete: { n: 'Flötenspieler', solo: 1 },
   engel: { n: 'Engel', solo: 1, day: 1 },
@@ -196,7 +196,7 @@ export function task(S, p, raw) {
     else if (pow && r === 'fuchs' && !p.used.includes('fox')) F.push(pick('fox', 'Wen beschnupperst du, samt beiden Nachbarn?', oi, 0, 1, 'Ist ein Wolf dabei, darfst du nächste Nacht wieder. Sonst verlierst du deine Kraft. Du kannst auch warten.'));
     else if (pow && r === 'maedchen') F.push(kl(S) ? toggle('caught', 'Die Wölfe haben das Mädchen erwischt') : toggle('spy', 'Heute Nacht spähen', 'In einem von drei Fällen erwischen dich die Wölfe.'));
     else if (pow && r === 'floete') { const c = o.filter(q => !q.charm); F.push(pick('charm', 'Wen verzauberst du?', ids(c), 2, 2)); }
-    else if (pow && r === 'heiler') F.push(pick('schutz', 'Wen beschützt du heute Nacht?', ids(seen(S)).filter(x => x !== p.lastS), 1, 1, 'Du darfst dich auch selbst wählen, aber nie zweimal nacheinander dieselbe Person.'));
+    else if (pow && r === 'heiler') F.push(pick('schutz', 'Für wen betest du heute Nacht?', ids(seen(S)).filter(x => x !== p.lastS), 1, 1, 'Du darfst dich auch selbst wählen, aber nie zweimal nacheinander dieselbe Person.'));
     else if (pow && r === 'rabe') F.push(pick('rab', 'Bei wem hängst du den anonymen Brief auf?', oi, 0, 1, 'Die Person hat morgen zwei Stimmen gegen sich. Du kannst auch verzichten.'));
     else if (pow && r === 'schwester' && S.round % 2 === 0 && o.some(q => q.r === 'schwester')) F.push({ k: 'msg', t: 'text', label: 'Nachricht an deine Schwester', max: 60 });
     else trust();
@@ -490,7 +490,7 @@ function dusk(S, id, cause) {
   S.sub = 'dusk'; S.fresh = []; S.spared = null; S.tm = null; reset(S); S.texts = []; werten(S, 'd', id && cause === 'dorf' ? [id] : []);
   if (!S.zwei) S.ghost.sv = {}, S.ghost.so = [...shuf(SPUK.filter(x => x !== S.ghost.last && (x !== 'kurz' || S.cfg.disc > 120))).slice(0, 3), 'ruhe'];
   if (!id) { S.say = say(S, 'nobody'); S.quip = null; return; }
-  if (cause === 'dorf' && get(S, id).r === 'depp' && !get(S, id).depp && !S.powerless) { const d = get(S, id); d.depp = 1; if (S.cap === id) S.cap = null; S.spared = id; if (C) C.depp = id; S.say = S.quip = null; S.texts.push(`${d.n} ist der Dorfdepp. Das Dorf lässt ihn laufen, aber abstimmen darf er nie wieder.`); return; }
+  if (cause === 'dorf' && get(S, id).r === 'depp' && !get(S, id).depp && !S.powerless) { const d = get(S, id); d.depp = 1; if (S.cap === id) S.cap = null; S.spared = id; if (C) C.depp = id; S.say = S.quip = null; S.texts.push(`${d.n} ist der Dorftrottel. Das Dorf lässt ihn laufen, aber abstimmen darf er nie wieder.`); return; }
   const p = get(S, id), alt = p.r === 'alte' && !p.w && !S.powerless, w = p.w; kill(S, p, cause, null);
   if (!an(S, 'tot')) { S.say = S.quip = null; return release(S); }
   S.say = say(S, w ? 'wolfout' : 'innocent', { a: p.n }); S.quip = alt ? say(S, 'q_old') : say(S, w ? 'q_wolf' : 'q_inno'); release(S);
