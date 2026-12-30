@@ -3,7 +3,7 @@ import { R, roleName, besetzung, sieht, ORTE, ZETTEL } from './engine.js';
 import { RD, roleImg } from './rollen.js';
 import { fragen, anzahl, MIN } from './fragen.js';
 import * as T from './ton.js';
-import { BILDER, ROLLEN } from './bilder.js';
+import { BILDER, ROLLEN, ROLLEN_FAMILIE } from './bilder.js';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -62,9 +62,18 @@ function buehne() {
 }
 function initScene() {
   $('#scene').innerHTML = scene(false) + scene(true) + '<div class="fog"></div>' + buehne();
-  // Eigene Gemälde: bilder/dorf-nacht.jpg und bilder/dorf-tag.jpg ersetzen die gezeichnete Szene
-  for (const [k, c] of [['nacht', 'n'], ['tag', 'd'], ['theater', 't'], ['erzaehler', 'e']]) if (BILDER[k]) { const i = new Image(); i.className = c; i.onload = () => { const o = $('#scene .' + c); o ? o.replaceWith(i) : $('#scene').append(i); }; i.src = BILDER[k]; }
+kulisse();
 }
+// Eigene Gemälde ersetzen die gezeichnete Szene, je nach Erzählstil und Tag
+const gemalt = {};
+function kulisse() {
+  const fa = V?.style === 'familie' && BILDER.familie || {}, r = Math.max(0, (V?.round || 1) - 1);
+  for (const [k, c] of [['nacht', 'n'], ['tag', 'd'], ['theater', 't'], ['erzaehler', 'e']]) {
+    const L = fa[k] || BILDER[k] || [], u = L[r % L.length]; if (!u || gemalt[c] === u) continue; gemalt[c] = u;
+    const i = new Image(); i.className = c; i.alt = ''; const alt = $('#scene .' + c)?.tagName === 'IMG'; i.onload = async () => { if (alt && c === 'd' && !isDay()) await new Promise(f => setTimeout(f, 8000)); if (gemalt[c] !== u) return; const o = $('#scene .' + c); if (o) o.replaceWith(i); else $('#scene').append(i); $('#scene').classList.add('gemalt'); }; i.src = u;
+  }
+}
+const rollenbild = p => { const L = (V.style === 'familie' && ROLLEN_FAMILIE[p.r0]) || ROLLEN[p.r0] || []; return L[V.P.filter(q => q.r0 === p.r0).findIndex(q => q.id === p.id) % (L.length || 1)] || null; };
 const isDay = () => V && (V.ph === 'day' || (['end', 'credits'].includes(V.ph) && !['wolf', 'weiss', 'floete', 'niemand', 'pest'].includes(V.won)));
 
 /* ---------- Bausteine ---------- */
@@ -99,7 +108,7 @@ function deadHead(why) {
   return `<h2>${gone1()}: ${names(V.fresh)}</h2>${why ? V.fresh.map(id => `<div class="row nw">${photo(P(id), 'ph big')}${img(P(id).r, 'k mid')}<div><h3>${nm(id)}</h3><p>war ${rn(P(id).r)}${P(id).was && P(id).was !== P(id).r ? ', früher ' + rn(P(id).was) : ''}</p><p class="soft">${esc(V.sec[id].d)}</p></div></div>`).join('') : ''}`;
 }
 function qr(x) { const q = window.qrcode(0, 'M'); q.addData(x); q.make(); return `<div class="qr">${q.createSvgTag({ scalable: true, margin: 0 })}</div>`; }
-const card = (k, id = 'card') => `<button class="card" id="${id}" aria-label="Karte gedrückt halten"><span><img src="karten/Rueckseite.png" alt="" draggable="false"><img class="${R[k].day ? 'hell' : ''}" src="${roleImg(k, V.style)}" alt="${rn(k)}" draggable="false"></span></button>`;
+const card = (k, id = 'card') => `<button class="card" id="${id}" aria-label="Karte gedrückt halten"><span><img src="karten/Rueckseite-Siegel.webp" alt="" draggable="false"><img class="${R[k].day ? 'hell' : ''}" src="${roleImg(k, V.style)}" alt="${rn(k)}" draggable="false"></span></button>`;
 function clock() { const t = V?.tm; if (!t) return null; const l = Math.max(0, Math.ceil(t.end ? (t.end - Date.now() - off) / 1000 : t.left)); return { l, s: Math.floor(l / 60) + ':' + String(l % 60).padStart(2, '0'), run: !!t.end }; }
 let rang = null;
 setInterval(() => { const c = clock(), e = $('#clock'); if (!c || !e) return; e.textContent = c.s; if (!c.l && c.run && rang !== V.tm.end) { rang = V.tm.end; if (role === 'board') T.gong(); } }, 250);
@@ -128,7 +137,7 @@ function zettelDlg() {
 const briefZettel = () => V.brief ? `<div class="paper zet"><small>Anonymer Brief an der Tür</small><p>${nm(V.brief)} hat heute zwei Stimmen gegen sich.</p></div>` : '';
 const frageZettel = () => V.ask ? `<div class="paper"><small>${nm(V.ask.id)} antwortet aus dem Jenseits</small><p>${esc(V.ask.q)}</p>${V.ask.a == null ? '<p class="soft" style="color:#5a4a36">Haltet euch an den Händen. Der Geist sucht nach Worten …</p>' : `<p class="jn">${V.ask.a ? 'Ja' : 'Nein'}</p>`}</div>` : '';
 const buergListe = () => V.bu ? `<div class="pan"><h3>Noch ohne Fürsprecher</h3><div class="minis gr">${V.bu.u.map(id => `<span>${photo(P(id))}<b>${nm(id)}</b></span>`).join('')}</div>${V.bu.l.length ? `<p class="soft">${V.bu.l.slice(-4).reverse().map(x => `${nm(x.f)} bürgt für ${nm(x.t)}${x.b ? ' und reißt den Brief ab' : ''}`).join('<br>')}</p>` : ''}</div>` : '';
-const depp = () => V.spared ? `<div class="dead2"><figure class="s2"><div class="row nw">${photo(P(V.spared), 'ph huge')}<span class="flip"><img src="karten/Rueckseite.png" alt="">${img('depp')}</span></div><b>${nm(V.spared)}<span class="s3">: Dorftrottel</span></b></figure></div>` : '';
+const depp = () => V.spared ? `<div class="dead2"><figure class="s2"><div class="row nw">${photo(P(V.spared), 'ph huge')}<span class="flip"><img src="karten/Rueckseite-Siegel.webp" alt="">${img('depp')}</span></div><b>${nm(V.spared)}<span class="s3">: Dorftrottel</span></b></figure></div>` : '';
 /* Dorfchronik: alles, was das ganze Dorf schon gesehen hat */
 const chronKnopf = () => V.chr?.length ? '<button class="small" data-a="chron">Dorfchronik</button>' : '';
 function chronik() {
@@ -145,12 +154,20 @@ const EV = { nebel: ['Nebel', 'Heute bleibt geheim, wer für wen stimmt.'] };
 const last = {};
 function put(id, html) { const e = document.getElementById(id); if (!e || last[id] === html) return; const f = document.activeElement, fi = f?.id, s = f?.selectionStart; last[id] = html; e.innerHTML = html; if (fi && e.contains(document.getElementById(fi))) { const n = document.getElementById(fi); n.focus(); try { n.setSelectionRange(s, s); } catch { } } if (id === 'panel') fit(); }
 /* Das Dorf bleibt immer ganz sichtbar: Ist oben viel Text, wird er etwas kleiner */
-function fit() { const p = $('#panel'), t = $('#town'), h = document.querySelector('.board header'); if (!p || !t || !h) return; p.style.transform = p.style.marginBottom = ''; if (innerWidth < 760) return; const da = innerHeight - h.offsetHeight - t.offsetHeight - innerHeight * .03 - 80, x = p.offsetHeight; if (x > da && da > 80) { const z = Math.max(.45, da / x); p.style.transformOrigin = '50% 0'; p.style.transform = `scale(${z})`; p.style.marginBottom = `${-x * (1 - z)}px`; } }
+function fit() {
+  const p = $('#panel'), t = $('#town'), h = document.querySelector('.board header'); if (!p || !t || !h) return;
+  p.style.transform = p.style.marginBottom = p.style.width = p.style.maxWidth = p.style.marginLeft = ''; p.classList.remove('eng'); if (innerWidth < 760) return;
+  const da = innerHeight - h.offsetHeight - t.offsetHeight - innerHeight * .03 - 80, cw = p.parentElement.clientWidth - innerWidth * .06; if (p.offsetHeight <= da || da <= 80) return;
+  if (p.offsetHeight * .62 > da) p.classList.add('eng');
+  // Erst in die Breite gehen, dann verkleinern: So bleibt die Schrift möglichst groß
+  let z = 1, w = 0; do { z -= .03; w = Math.min(cw, 1150) / z; p.style.maxWidth = 'none'; p.style.width = w + 'px'; } while (z > .45 && p.offsetHeight * z > da);
+  p.style.marginLeft = `${(cw - w) / 2}px`; p.style.transformOrigin = '50% 0'; p.style.transform = `scale(${z})`; p.style.marginBottom = `${-p.offsetHeight * (1 - z)}px`;
+}
 addEventListener('resize', () => role === 'board' && fit());
 function shell(kind, html) { if (app.dataset.k !== kind) { app.dataset.k = kind; for (const k in last) delete last[k]; app.innerHTML = html; scrollTo(0, 0); } }
 function render(o) {
   if (gone || !V) return;
-  $('#scene').classList.toggle('day', !!isDay()); $('#scene').classList.toggle('theater', ['end', 'credits'].includes(V.ph)); $('#scene').classList.toggle('erz', V.who === 'host'); document.body.classList.toggle('quiet', role !== 'board');
+  kulisse(); $('#scene').classList.toggle('day', !!isDay()); $('#scene').classList.toggle('theater', ['end', 'credits'].includes(V.ph)); $('#scene').classList.toggle('erz', V.who === 'host'); document.body.classList.toggle('quiet', role !== 'board'); document.body.classList.toggle('hell', role === 'board' && !!isDay());
   if (V.who === 'gast') return guest();
   if (role === 'board') return board(o); if (V.who === 'host') return host(o); player(o);
 }
@@ -212,7 +229,7 @@ function player() {
     b = t ? '<button class="go" data-a="ok">Gemerkt</button>' : '<p>Warte auf die anderen. Du kannst die Karte noch einmal ansehen.</p>';
   } else if (['end', 'credits'].includes(V.ph)) {
     const w = V.titles.filter(x => x.id === me.id), q = P(me.id);
-    top = `<h1>${esc(winText())}</h1><div class="row nw">${photo(me)}<div><h3>${esc(me.n)}: ${rn(q.r)}${q.was && q.was !== q.r ? ', früher ' + rn(q.was) : ''}</h3><p class="soft">${esc(q.end)}</p></div></div>${w.map(x => `<div class="paper"><small>${esc(x.t)}</small><p>${esc(x.d)}</p></div>`).join('')}`;
+    top = `<h1>${esc(winText())}</h1>${rollenbild(q) ? `<img class="mein" src="${rollenbild(q)}" alt="${rn(q.r0)}">` : ''}<div class="row nw">${photo(me)}<div><h3>${esc(me.n)}: ${rn(q.r)}${q.was && q.was !== q.r ? ', früher ' + rn(q.was) : ''}</h3><p class="soft">${esc(q.end)}</p></div></div>${w.map(x => `<div class="paper"><small>${esc(x.t)}</small><p>${esc(x.d)}</p></div>`).join('')}`;
     body = me.log.length ? `<div class="pan"><h3>Deine Aufträge</h3>${me.log.map((l, i) => `<div><p>${esc(l.x)}</p>${l.ok === null ? `<div class="row" style="margin-top:8px"><button class="small" data-a="claim" data-v="${i}-1">Geschafft</button><button class="small" data-a="claim" data-v="${i}-0">Nicht geschafft</button></div>` : `<p class="soft">${l.ok ? 'Geschafft' : 'Nicht geschafft'}</p>`}</div>`).join('')}</div>` : '';
     body += `<div class="pan">${statistik()}</div>`;
   } else if (dead && !(t && ['shot', 'succ'].includes(t.key))) {
@@ -286,7 +303,7 @@ function cue() {
   if (V.ph === 'night') T.howl(); if (V.ph === 'day' && V.sub === 'dawn') { T.rooster(); setTimeout(T.bell, 1500); if (V.fresh.length) setTimeout(T.toll, 2600); }
   if (V.sub === 'dusk' && V.fresh.length) T.toll(); if (['alibi', 'buerge', 'accuse', 'vote', 'defend'].includes(V.sub)) T.gong(); if (V.ph === 'end') { ['dorf', 'heilung'].includes(V.won) ? T.bell() : T.howl(); }
 }
-const deadRow = a => a.length ? `<div class="dead2">${a.map(id => { const p = P(id); return `<figure class="s2"><div class="row nw">${photo(p, 'ph huge')}${p.r ? `<span class="flip"><img src="karten/Rueckseite.png" alt="">${img(p.r)}</span>` : ''}</div><b>${esc(p.n)}${p.r ? `<span class="s3">: ${rn(p.r)}</span>` : ''}</b></figure>`; }).join('')}</div>` : '';
+const deadRow = a => a.length ? `<div class="dead2">${a.map(id => { const p = P(id); return `<figure class="s2"><div class="row nw">${photo(p, 'ph huge')}${p.r ? `<span class="flip"><img src="karten/Rueckseite-Siegel.webp" alt="">${img(p.r)}</span>` : ''}</div><b>${esc(p.n)}${p.r ? `<span class="s3">: ${rn(p.r)}</span>` : ''}</b></figure>`; }).join('')}</div>` : '';
 const quip = () => V.quip && V.story ? `<p class="soft" style="font-size:20px">${esc(V.quip)}</p>` : '';
 const texts = () => (V.texts || []).map(x => `<p>${esc(x)}</p>`).join('');
 function boardPanel() {
@@ -305,10 +322,10 @@ function boardPanel() {
     case 'alibi': return `<div class="pan"><h2>Wo wart ihr gestern Abend?</h2><p>${V.hv ? 'Sagt reihum, wo ihr wart und wen ihr dort gesehen habt.' : 'Tragt euer Alibi am Handy ein. Gleich wird alles auf einmal aufgedeckt.'}</p>${wait}</div>`;
     case 'elect': return `<div class="pan"><h2>Wer wird Hauptmann?</h2><p>${V.hv ? 'Zeigt mit der Hand.' : 'Wählt auf euren Handys.'}</p>${wait}</div>`;
     case 'buerge': return `<div class="pan"><h2>${nm(V.bu.w)}, für wen bürgst du?</h2><p>Wer am Ende keinen Fürsprecher hat, muss sich verteidigen.</p></div>${buergListe()}`;
-    case 'talk': if (V.ask) return `${frageZettel()}${tm}${cl}`; if (V.ali?.length) return `<div class="zwei">${aliPan()}<div class="seite">${tm}${cl}${ev}${word}</div></div>`; return `${tm}${ev}${cl}${word}${said()}${quip() ? `<div class="pan">${quip()}</div>` : ''}`;
-    case 'accuse': return `<div class="pan"><h2>Wen zeigt ihr an?</h2><p>${V.hv ? 'Zeigt bei drei gleichzeitig auf jemanden.' : 'Wählt auf euren Handys.'} Die zwei Meistgenannten kommen ins Verhör.</p>${wait}</div>${ev}${cl}${word}`;
+    case 'talk': if (V.ask) return `${frageZettel()}${tm}${cl}`; if (V.ali?.length) return `<div class="zwei">${aliPan()}<div class="seite">${tm}${cl}${ev}${word}</div></div>`; return `${tm}<div class="wand">${ev}${cl}${word}${said()}</div>${quip() ? `<div class="pan">${quip()}</div>` : ''}`;
+    case 'accuse': return `<div class="pan"><h2>Wen zeigt ihr an?</h2><p>${V.hv ? 'Zeigt bei drei gleichzeitig auf jemanden.' : 'Wählt auf euren Handys.'} Die zwei Meistgenannten kommen ins Verhör.</p>${wait}</div><div class="wand">${ev}${cl}${word}</div>`;
     case 'defend': return `<div class="pan"><h2>${nm(V.acc[V.di])}, verteidige dich!</h2></div>${tm}`;
-    case 'vote': return `<div class="pan"><h2>${V.zwei ? 'Halt! Es wird noch einmal abgestimmt!' : 'Stimmt ab!'}</h2>${V.zwei ? '<p>Der Stotternde Richter verlangt eine zweite Abstimmung.</p>' : V.acc?.length === 2 && V.acc.every(id => P(id).alive) ? `<p>${names(V.acc)} mussten sich verteidigen.</p>` : ''}${wait}</div>${ev}${cl}${word}`;
+    case 'vote': return `<div class="pan"><h2>${V.zwei ? 'Halt! Es wird noch einmal abgestimmt!' : 'Stimmt ab!'}</h2>${V.zwei ? '<p>Der Stotternde Richter verlangt eine zweite Abstimmung.</p>' : V.acc?.length === 2 && V.acc.every(id => P(id).alive) ? `<p>${names(V.acc)} mussten sich verteidigen.</p>` : ''}${wait}</div><div class="wand">${ev}${cl}${word}</div>`;
     case 'dusk': return `<div class="pan s1">${deadHead()}${V.story && V.say ? `<p>${esc(V.say)}</p>` : ''}${quip()}</div>${depp()}${deadRow(V.fresh)}<div class="s4" style="display:grid;gap:16px;justify-items:center">${V.texts?.length ? `<div class="pan">${texts()}</div>` : ''}${pend}</div>`;
   }
   return '';
@@ -345,8 +362,9 @@ function credits(vor) {
   if (cred.t && !vor) return; clearTimeout(cred.t);
   const key = p => { const m = p.end.match(/^(Nacht|Tag) (\d+)/); return m ? +m[2] * 2 + (m[1] === 'Tag' ? 1 : 0) : 99; }, wer = [...V.P].sort((a, b) => key(a) - key(b));
   const S = [() => `<div class="akt pan"><p class="in">Vorhang auf für</p><h1>Die Nacht der Werwölfe</h1><p class="krit">Ein Stück in ${V.round} ${V.round === 1 ? 'Akt' : 'Akten'}, gespielt von ${V.P.length} Verdächtigen</p></div>`,
-    ...wer.map(p => () => `<div class="akt pan"><div class="paar">${photo(p)}${ROLLEN[p.r0] ? `<img class="gem" src="${ROLLEN[p.r0]}" alt="${rn(p.r0)}">` : ''}${img(p.r0)}</div><div><h1>${esc(p.n)}</h1><p class="in">in der Rolle</p><h2>${rn(p.r0)}${p.was && p.r !== p.r0 && p.r0 !== 'engel' ? ', später Werwolf' : p.w && !R[p.r0].w ? ', später Wolf' : ''}</h2></div><p class="krit">${kritik(p)}</p>${zahlen(p)}<p class="soft">${esc(p.end)}</p>${V.titles.filter(t => t.id === p.id).map(t => `<div class="preis">${esc(t.t)}: ${esc(t.d)}</div>`).join('')}</div>`),
+    ...wer.map(p => () => `<div class="akt pan ${rollenbild(p) ? 'bild' : ''}">${rollenbild(p) ? `<div class="buehnenbild"><img class="gem" src="${rollenbild(p)}" alt="${rn(p.r0)}">${photo(p)}${img(p.r0)}</div>` : `<div class="paar">${photo(p)}${img(p.r0)}</div>`}<div><h1>${esc(p.n)}</h1><p class="in">in der Rolle</p><h2>${rn(p.r0)}${p.was && p.r !== p.r0 && p.r0 !== 'engel' ? ', später Werwolf' : p.w && !R[p.r0].w ? ', später Wolf' : ''}</h2></div><p class="krit">${kritik(p)}</p>${zahlen(p)}<p class="soft">${esc(p.end)}</p>${V.titles.filter(t => t.id === p.id).map(t => `<div class="preis">${esc(t.t)}: ${esc(t.d)}</div>`).join('')}</div>`),
     () => `<div class="akt pan"><h1>Applaus für alle!</h1><h2>${esc(winText())}</h2><div class="alle">${wer.map(p => photo(p)).join('')}</div></div>`, () => `<div class="pan stat">${statistik(1)}</div>`];
+  if (!credits.pre) { credits.pre = 1; wer.forEach(p => { const u = rollenbild(p); if (u) new Image().src = u; }); }
   if (vor && cred.i >= S.length) return;
   const show = () => { const e = $('#cred'), n = cred.i; if (!e || !S[n]) return; e.innerHTML = S[n](); fit(); if (n && n < S.length - 1) T.applaus(n === S.length - 2 ? 5 : 2.6); cred.i++; cred.t = cred.i < S.length ? setTimeout(show, n ? 9000 : 5000) : 1; };
   cred.t = 1; show();

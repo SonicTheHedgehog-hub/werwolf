@@ -1,6 +1,17 @@
-// Eigene Hintergründe: Lege die Dateien in einen Ordner "bilder" und trage sie hier ein, zum Beispiel
-// nacht: 'bilder/dorf-nacht.jpg'. Leere Felder zeigen die gezeichnete Szene.
-// nacht und tag: Dorf-iPad. erzaehler: Hintergrund beim Erzähler. theater: Abspann und Statistik.
-export const BILDER = { nacht: '', tag: '', erzaehler: '', theater: '' };
-// Gemalte Rollenbilder für den Abspann, zum Beispiel { seher: 'bilder/seherin.jpg' }. Die Spielkarten bleiben davon unberührt.
-export const ROLLEN = {};
+// Hintergründe. Eine Liste mit mehreren Bildern wechselt mit jedem Tag weiter, Bild 1 von tag gehört dabei zu Bild 1 von nacht.
+// familie überschreibt einzelne Bilder für den Erzählstil „Familie“.
+const b = n => `bilder/${n}.webp`;
+export const BILDER = {
+  // Fürs Dorftor gibt es noch keine Nacht, deshalb steht dort wieder der Marktplatz
+  nacht: [b('dorf-nacht'), b('muehle-nacht'), b('dorf-nacht')], tag: [b('dorf-tag'), b('muehle-tag'), b('dorftor-tag')],
+  erzaehler: [b('erzaehler-2'), b('erzaehlerin'), b('erzaehler')], theater: [b('theater')],
+  familie: { nacht: [b('dorf-nacht'), b('muehle-nacht')], tag: [b('dorf-tag-familie'), b('muehle-tag-familie')] },
+};
+// Gemalte Rollenbilder für den Abspann. Mehrere Bilder werden auf die Personen mit derselben Rolle verteilt.
+export const ROLLEN = {
+  wolf: [b('werwolf')], urwolf: [b('urwolf')], boese: [b('grosser-boeser-wolf')], dorf: [b('dorfbewohner-1'), b('dorfbewohner-2')], seher: [b('seherin')], hexe: [b('hexe')], nutte: [b('nutte')],
+  nwacht: [b('nachtwaechter')], baer: [b('baerenfuehrer')], fuchs: [b('fuchs')], amor: [b('amor')], ritter: [b('ritter')], schwester: [b('schwester-1'), b('schwester-2')], alte: [b('alte')], jaeger: [b('jaeger')],
+  heiler: [b('moench')], depp: [b('dorftrottel')], richter: [b('richter')], engel: [b('engel')],
+};
+// Eigene Bilder für die Familienversion. Eine leere Liste heißt: Dort erscheint die gezeichnete Karte.
+export const ROLLEN_FAMILIE = { nutte: [b('uebernachtungsgast')], wolf: [], urwolf: [], boese: [], heiler: [] };
