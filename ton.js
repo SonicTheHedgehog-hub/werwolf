@@ -24,6 +24,7 @@ export const toll = () => { tone([98, 97], 0, 4.5, 'sine', .4); tone([246, 245],
 export const rooster = () => tone([520, 760, 700, 980, 620], 0, 1.3, 'sawtooth', .05);
 export const growl = () => { tone([70, 95, 62, 85, 58], 0, 1.8, 'sawtooth', .3); burst(0, 1.6, 160, .5, 2); };
 export const hit = (v = .5) => { burst(0, .13, 210, v, .8); tone([130, 75], 0, .14, 'triangle', v * .6); };
+export const applaus = (d = 2.6) => { for (let t = 0; t < d; t += .035) burst(t + Math.random() * .04, .07, 900 + Math.random() * 1500, .16 * Math.min(1, t * 3 + .3) * Math.min(1, (d - t) * 1.2 + .1), .9); };
 export const gong = () => { tone([146, 144], 0, 3.5, 'triangle', .3); tone([221, 219], 0, 2.5, 'sine', .12); };
 export const paper = () => burst(0, .3, 3200, .16, .6);
 const N = [[110, 164.8, 220, 261.6], [98, 146.8, 196, 246.9], [87.3, 130.8, 174.6, 220], [82.4, 123.5, 164.8, 207.7]], D = [[196, 246.9, 293.7, 392], [174.6, 220, 261.6, 349.2], [220, 261.6, 329.6, 440], [146.8, 220, 293.7, 370]];

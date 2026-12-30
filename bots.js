@@ -37,6 +37,9 @@ export function runBots(S) {
     if (S.ph === 'roles') S.P.forEach(p => { if (p.man) S.done[p.id] = 1; });
     const p = S.P.find(p => p.bot && task(S, p)); if (!p) break; bot(S, p);
   }
+  // Ausgeschiedene Computerspieler wetten und spuken einmal pro Tag mit
+  const G = S.ghost, day = S.ph === 'day', L = S.P.filter(p => p.alive), k = S.round + S.ph + (day && S.sub === 'dusk' ? 'x' : '');
+  if (G && G.bk !== k && L.length && (!day || ['dawn', 'dusk'].includes(S.sub))) { G.bk = k; for (const p of S.P) if (p.bot && !p.alive && !S.hid.includes(p.id)) for (const q of day ? S.sub === 'dawn' ? ['d', 'n'] : ['s'] : []) try { playerAct(S, p, { do: 'geist', k: q, x: q === 's' ? rnd(G.so) : rnd(L).id }); } catch { /* ausgeschaltet */ } }
   if (S.ph !== 'day') { S.said = null; return; }
   if (S.sub === 'talk' && !S.said) S.said = shuf(S.P.filter(p => p.bot && p.alive)).slice(0, 5).map(p => {
     if (Math.random() < .25) return { id: p.id, x: rnd(PASS) };

@@ -18,7 +18,7 @@ Partyspiel für 5 bis 20 Personen im selben Raum: Jeder spielt am eigenen Handy,
 | `rollen.js` | Kartenbilder und Erklärungen |
 | `app.js`, `style.css` | Die drei Ansichten |
 | `ton.js` | Geräusche und Musik |
-| `bilder.js` | Eigene Dorfbilder für Tag und Nacht eintragen |
+| `bilder.js` | Eigene Hintergründe eintragen (Nacht, Tag, Erzähler, Theater) |
 | `bots.js` | Computerspieler (COM) |
 | `sim.js` | Computerpartien für die Balance-Ampel |
 | `config.js` | Adresse des Supabase-Projekts |
