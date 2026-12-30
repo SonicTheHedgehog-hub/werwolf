@@ -32,4 +32,4 @@ Rollen verlassen den Server nur für das Gerät, das sie sehen darf. Fotos und S
 
 ## Server einspielen
 
-Die Edge Function `spiel` lädt `engine.js` und `bots.js` beim Einspielen aus einem festen Commit dieses Repos (`cdn.jsdelivr.net/gh/…@<commit>/…`). Nach Änderungen an den Regeln: erst pushen, dann die Function mit dem neuen Commit neu einspielen.
+Die Edge Function `spiel` lädt `engine.js` und `bots.js` beim Einspielen aus einem festen Commit dieses Repos (`raw.githubusercontent.com/…/<commit>/…`). Nach Änderungen an den Regeln: erst pushen, dann die Function mit dem neuen Commit neu einspielen.
