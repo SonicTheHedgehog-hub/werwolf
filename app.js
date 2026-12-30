@@ -369,11 +369,24 @@ function credits(vor) {
   if (cred.t && !vor) return; clearTimeout(cred.t);
   const key = p => { const m = p.end.match(/^(Nacht|Tag) (\d+)/); return m ? +m[2] * 2 + (m[1] === 'Tag' ? 1 : 0) : 99; }, wer = [...V.P].sort((a, b) => key(a) - key(b));
   const S = [() => `<div class="akt pan"><p class="in">Vorhang auf für</p><h1>Die Nacht der Werwölfe</h1><p class="krit">Ein Stück in ${V.round} ${V.round === 1 ? 'Akt' : 'Akten'}, gespielt von ${V.P.length} Verdächtigen</p></div>`,
-    ...wer.map(p => () => `<div class="akt pan ${rollenbild(p) ? 'bild' : ''}">${rollenbild(p) ? `<div class="buehnenbild"><img class="gem" src="${rollenbild(p)}" alt="${rn(p.r0)}">${photo(p)}${img(p.r0)}</div>` : `<div class="paar">${photo(p)}${img(p.r0)}</div>`}<div><h1>${esc(p.n)}</h1><p class="in">in der Rolle</p><h2>${rn(p.r0)}${p.was && p.r !== p.r0 && p.r0 !== 'engel' ? ', später Werwolf' : p.w && !R[p.r0].w ? ', später Wolf' : ''}</h2></div><p class="krit">${kritik(p)}</p>${zahlen(p)}<p class="soft">${esc(p.end)}</p>${V.titles.filter(t => t.id === p.id).map(t => `<div class="preis">${esc(t.t)}: ${esc(t.d)}</div>`).join('')}</div>`),
+    ...wer.map(p => () => `<div class="akt pan ${rollenbild(p) ? 'bild' : ''}">${rollenbild(p) ? `<div class="buehnenbild"><img class="gem" src="${rollenbild(p)}" alt="${rn(p.r0)}">${photo(p)}${img(p.r0)}</div>` : `<div class="paar">${photo(p)}${img(p.r0)}</div>`}<div class="wer"><h1>${esc(p.n)}</h1><p class="in">in der Rolle</p><h2>${rn(p.r0)}${p.was && p.r !== p.r0 && p.r0 !== 'engel' ? ', später Werwolf' : p.w && !R[p.r0].w ? ', später Wolf' : ''}</h2></div><p class="krit">${kritik(p)}</p>${zahlen(p)}<p class="soft">${esc(p.end)}</p>${V.titles.filter(t => t.id === p.id).map(t => `<div class="preis">${esc(t.t)}: ${esc(t.d)}</div>`).join('')}</div>`),
     () => `<div class="akt pan"><h1>Applaus für alle!</h1><h2>${esc(winText())}</h2><div class="alle">${wer.map(p => photo(p)).join('')}</div></div>`, () => `<div class="pan stat">${statistik(1)}</div>`];
   if (!credits.pre) { credits.pre = 1; wer.forEach(p => { const u = rollenbild(p); if (u) new Image().src = u; }); }
   if (vor && cred.i >= S.length) return;
-  const show = () => { const e = $('#cred'), n = cred.i; if (!e || !S[n]) return; e.innerHTML = S[n](); fit(); if (n && n < S.length - 1) T.applaus(n === S.length - 2 ? 5 : 2.6); cred.i++; cred.t = cred.i < S.length ? setTimeout(show, n ? 9000 : 5000) : 1; };
+  // Die alte Szene gleitet nach rechts hinaus, die neue kommt von links. Das neue Bild ist vorher fertig geladen, damit nichts ruckelt
+  const show = async () => {
+    const n = cred.i++, lauf = cred; if (!S[n]) return; clearTimeout(cred.t); cred.t = 1;
+    const x = document.createElement('div'); x.innerHTML = S[n](); const neu = x.firstElementChild;
+    await Promise.race([Promise.all([...neu.querySelectorAll('img')].map(b => b.decode().catch(() => {}))), new Promise(f => setTimeout(f, 900))]);
+    const e = $('#cred'); if (!e || cred !== lauf || cred.i !== n + 1) return;
+    const alt = e.firstElementChild, ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches;
+    if (alt && !ruhig) {
+      const q = alt.getBoundingClientRect(), w = document.createElement('div'), b = alt.offsetWidth; w.className = 'abgang'; w.style.cssText = `left:${q.left}px;top:${q.top}px`;
+      alt.classList.remove('rein'); alt.style.cssText = `width:${b}px;max-width:none;animation:none;transform-origin:0 0;transform:scale(${q.width / b})`; w.append(alt); document.body.append(w); setTimeout(() => w.remove(), 1250); neu.classList.add('rein');
+    }
+    e.replaceChildren(neu); fit(); if (n && n < S.length - 1) T.applaus(n === S.length - 2 ? 5 : 2.6);
+    cred.t = cred.i < S.length ? setTimeout(show, n ? 9500 : 5000) : 1;
+  };
   cred.t = 1; show();
 }
 /* Eigene Musik bleibt auf diesem Gerät gespeichert */
