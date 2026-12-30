@@ -10,7 +10,7 @@ export const BILDER = {
 export const ROLLEN = {
   wolf: [b('werwolf')], urwolf: [b('urwolf')], boese: [b('grosser-boeser-wolf')], dorf: [b('dorfbewohner-1'), b('dorfbewohner-2')], seher: [b('seherin')], hexe: [b('hexe')], nutte: [b('nutte')],
   nwacht: [b('nachtwaechter')], baer: [b('baerenfuehrer')], fuchs: [b('fuchs')], amor: [b('amor')], ritter: [b('ritter')], schwester: [b('schwester-1'), b('schwester-2')], alte: [b('alte')], jaeger: [b('jaeger')],
-  heiler: [b('moench')], depp: [b('dorftrottel')], richter: [b('richter')], engel: [b('engel')],
+  heiler: [b('moench')], depp: [b('dorftrottel')], richter: [b('richter')], engel: [b('engel')], rabe: [b('rabe')],
 };
 // Eigene Bilder für die Familienversion. Eine leere Liste heißt: Dort erscheint die gezeichnete Karte.
 export const ROLLEN_FAMILIE = { nutte: [b('uebernachtungsgast')], wolf: [], urwolf: [], boese: [], heiler: [] };
