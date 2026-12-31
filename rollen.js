@@ -1,7 +1,7 @@
 // Kartenbilder und Erklärungen, nur für die Anzeige
 export const RD = {
   wolf: { img: 'Werwolf', d: 'Wähle nachts mit deinem Rudel ein Opfer. Tagsüber darfst du nicht auffallen.' },
-  urwolf: { img: 'Urwolf', d: 'Du jagst mit dem Rudel. Einmal pro Spiel, ab Nacht 2, machst du aus dem Opfer einen neuen Wolf.' },
+  urwolf: { img: 'Urwolf', d: 'Du jagst mit dem Rudel. Einmal pro Spiel, ab Nacht 2, verwandelst du heimlich jemanden in einen Wolf. Die anderen Wölfe erfahren es nicht.' },
   ceren: { img: 'Cerenovus', d: 'Du jagst mit dem Rudel und zwingst jede Nacht jemanden, am nächsten Tag eine fremde Rolle zu spielen.' },
   boese: { img: 'Grosser-boeser-Wolf', d: 'Du jagst mit dem Rudel und holst dir danach ein zweites Opfer, solange noch kein Wolf ausgeschieden ist.' },
   weiss: { img: 'Weisser-Werwolf', d: 'Das Rudel hält dich für einen Freund. Jede zweite Nacht darfst du einen Wolf töten. Du gewinnst nur allein.' },
