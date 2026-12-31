@@ -136,3 +136,4 @@ body.hell .board header #bh{background:#0d2a24e0;padding:4px 16px 6px;margin:-4p
 /* Kleineres Gemälde unter dem Mond, großes eigenes Foto rechts als Gegenstück zum Huhn */
 @media(min-width:900px) and (orientation:landscape){.akt.bild{--pw:min(59vw,calc((100dvh - 360px)*1.5));position:relative;top:calc(var(--pw)/3 - 26.5dvh + 45px + 3dvh)}.akt.bild .buehnenbild .ph{height:calc(var(--pw)*.37);right:calc(var(--pw)*-.29);bottom:8px;border-width:7px}.akt.bild .info{left:calc(var(--pw)/2 - var(--w)*.255 + 18px);right:calc(var(--pw)*.08 + 18px)}}
 .card img.gemalt{filter:brightness(.82)}
+.paper.schlaf{background:#cfe3dc;transform:none}

@@ -135,7 +135,7 @@ function start(S) {
   const n = S.P.length;
   S.pest = !!S.cfg.opt.pest; S.cfg.opt.pest = 0;
   const rs = shuf(deal(S.cfg, n)).map(k => S.pest && (R[k].w || R[k].solo || k === 'kind' || k === 'hund') ? 'dorf' : k);
-  S.P.forEach((p, i) => Object.assign(p, { r: rs[i], r0: rs[i], was: null, neu: 0, nd: 0, w: !!R[rs[i]].w, alive: true, death: null, news: [], hold: [], info: [], log: [], used: [], lives: rs[i] === 'alte' ? 2 : 1, tips: 0, or: [0, 0], book: [], love: null, model: null, charm: false, fl: false, depp: 0, lastS: null, zet: 0, ali: null }));
+  S.P.forEach((p, i) => Object.assign(p, { r: rs[i], r0: rs[i], was: null, seit: 0, w: !!R[rs[i]].w, alive: true, death: null, news: [], hold: [], info: [], log: [], used: [], lives: rs[i] === 'alte' ? 2 : 1, tips: 0, or: [0, 0], book: [], love: null, model: null, charm: false, fl: false, depp: 0, lastS: null, zet: 0, ali: null }));
   Object.assign(S, { ph: 'roles', round: 0, bu: null, brief: null, ask: null, asked: false, richt: false, zwei: false, retter: false, pv: null, spared: null, hid: [], fresh: [], done: {}, A: {}, draft: {}, sl: [], vl: [], ll: [], tl: [], clues: [], heal: 1, gift: 1, infUsed: false, wolfDied: false, powerless: false, shots: [], succ: null, cap: null, force: null, lastCt: null, rust: null, angel: false, won: null, tm: null, ghost: { used: false, props: {}, word: null, tips: {}, so: [], sv: {}, spuk: null, last: null }, chron: [], zet: [], zettel: [], ev: null, texts: [], used: [] });
   const has = k => S.P.some(p => p.r === k), dorfs = S.P.filter(p => p.r === 'dorf'), out = BLUFF.filter(k => !has(k)), bl = shuf(out).slice(0, 2);
   const N = k => roleName(k, S.cfg.style);
@@ -184,13 +184,12 @@ export function task(S, p, raw) {
   } else if (S.st === 1) {
     const L = p.log.at(-1);
     if (L && L.ok === null) F.push(choice('chk', `Hat dein letzter Auftrag geklappt? „${L.x}“`, [['j', 'Ja'], ['n', 'Nein']]));
-    if (p.w && !geheim(S, p)) {
-      const v = o.filter(q => (!q.w || geheim(S, q)) && q.id !== p.love), leicht = v.filter(q => !q.w); // ein heimlicher Wolf bleibt wählbar, sonst fiele er auf
+    if (p.w) {
+      const v = o.filter(q => !q.w && q.id !== p.love);
       if (v.length) F.push(pick('kill', 'Wen holt ihr euch?', ids(v), 1, 1, 'Die Mehrheit im Rudel entscheidet, bei Gleichstand das Los.'));
-      if (r === 'urwolf' && !S.infUsed && S.round >= 2 && leicht.length && (S.av >= 32 || !kl(S))) F.push(pick('neu', 'Wen verwandelst du heimlich in einen Wolf?', ids(leicht), 0, 1, 'Nur einmal pro Spiel. Du kannst auch warten und niemanden wählen. Die anderen Wölfe erfahren nichts davon.'));
-      else if (r === 'urwolf' && !S.infUsed && S.round >= 2 && v.length) F.push(toggle('inf', 'Das Opfer verwandeln statt töten', 'Geht nur einmal pro Spiel.'));
+      if (r === 'urwolf' && !S.infUsed && S.round >= 2 && v.length) F.push(toggle('inf', 'Das Opfer verwandeln statt töten', 'Geht nur einmal pro Spiel.'));
       if (r === 'ceren') { F.push(pick('ct', 'Wen zwingst du?', oi.filter(x => x !== S.lastCt), 1, 1)); F.push(choice('cr', 'Welche Rolle muss die Person morgen spielen?', BLUFF.map(k => [k, roleName(k, S.cfg.style)]))); }
-      if (p.fl && !p.used.includes('fr')) F.push(pick('fr', 'Falsche Fährte legen, wenn du willst', ids(o.filter(q => !q.w || geheim(S, q))), 0, 1, 'Die Person wirkt heute Nacht für Seherin und Fuchs wie ein Wolf. Einmal pro Spiel.'));
+      if (p.fl && !p.used.includes('fr')) F.push(pick('fr', 'Falsche Fährte legen, wenn du willst', ids(o.filter(q => !q.w)), 0, 1, 'Die Person wirkt heute Nacht für Seherin und Fuchs wie ein Wolf. Einmal pro Spiel.'));
     } else if (pow && r === 'seher') F.push(pick('see', 'Wen durchschaust du?', oi));
     else if (pow && r === 'nutte') F.push(pick('visit', 'Bei wem schläfst du heute?', oi));
     else if (pow && r === 'nwacht' && !kl(S)) F.push(pick('watch', 'Welches Haus beobachtest du?', oi));
@@ -209,8 +208,8 @@ export function task(S, p, raw) {
       if (S.heal && v) F.push(toggle('heal', `Heiltrank für ${nm(S, v)}`));
       if (S.gift) S.cfg.opt.serum ? F.push(pick('ser', 'Wahrheitsserum, wenn du willst', oi, 0, 1), choice('sq', 'Welche Frage?', SERUM.map((x, i) => [String(i), x]), true)) : F.push(pick('gift', fam(S) ? 'Schlaftrank, wenn du willst' : 'Todestrank, wenn du willst', oi, 0, 1));
       if (!F.length) F.push(pick('liar', 'Deine Tränke sind verbraucht. Wer lügt hier am besten?', oi));
-    } else if (r === 'boese' && !S.wolfDied && o.some(q => (!q.w || geheim(S, q)) && q.id !== S.opfer && q.id !== p.love)) F.push(pick('kill2', 'Dein zweites Opfer', ids(o.filter(q => (!q.w || geheim(S, q)) && q.id !== S.opfer && q.id !== p.love)), 0, 1));
-    else if (r === 'weiss' && S.round % 2 === 0 && o.some(q => q.w && !geheim(S, q))) F.push(pick('killw', 'Tötest du einen Wolf?', ids(o.filter(q => q.w && !geheim(S, q) && q.id !== p.love)), 0, 1, 'Niemand erfährt, dass du es warst.'));
+    } else if (r === 'boese' && !S.wolfDied && o.some(q => !q.w && q.id !== S.opfer && q.id !== p.love)) F.push(pick('kill2', 'Dein zweites Opfer', ids(o.filter(q => !q.w && q.id !== S.opfer && q.id !== p.love)), 0, 1));
+    else if (r === 'weiss' && S.round % 2 === 0 && o.some(q => q.w)) F.push(pick('killw', 'Tötest du einen Wolf?', ids(o.filter(q => q.w && q.id !== p.love)), 0, 1, 'Niemand erfährt, dass du es warst.'));
     else { title = 'Eine Frage für zwischendurch'; text = 'Die Antwort zählt für den Abspann.'; F.push(pick('liar', 'Wer lügt hier am besten?', oi)); }
   } else return { key: 'n3', title: 'Dein Umschlag', env: S.env[p.id], ok: 'Verbergen', f: [] };
   return { key: 'n' + S.st, title, text, ok: 'Fertig', f: F };
@@ -246,12 +245,15 @@ function submit(S, p, key, a) {
 /* Klassischer Modus: Der Erzähler ruft nacheinander auf und trägt die Antworten ein */
 const CALLS = [['amor', 'schwester', 'hund', 'kind', 'richter'], ['love', 'heiler', 'nutte', 'wolves', 'urwolf', 'ceren', 'fr', 'maedchen', 'floete', 'fuchs', 'seher', 'rabe'], ['boese', 'weiss', 'hexe', 'nwacht']];
 export function calls(S) {
-  if (!kl(S) || S.ph !== 'night' || S.st > 2) return []; const c = {}, L = live(S), W = rudel(S), put = (k, r, p, f) => c[k] = { k, r, p: ids(p), f };
+  if (!kl(S) || S.ph !== 'night' || S.st > 2) return []; const c = {}, L = live(S), W = L.filter(p => p.w), put = (k, r, p, f) => c[k] = { k, r, p: ids(p), f };
   for (const p of L) {
     const t = task(S, p, 1); if (!t) continue; const f = t.f.filter(x => !['trust', 'sus', 'liar', 'chk', 'msg'].includes(x.k)), of = (...k) => f.filter(x => k.includes(x.k));
-    if (S.st === 1 && p.w && !geheim(S, p)) {
-      const w = c.wolves || put('wolves', 'wolf', W, []); if (!w.f.length) w.f = of('kill'); if (of('inf').length) { w.f = [...w.f, ...of('inf')]; w.u = p.id; }
-      if (p.r === 'urwolf' && S.av >= 32 && S.round >= 2) of('neu').length ? put('urwolf', 'urwolf', [p], of('neu')) : put('urwolf', 'urwolf', [], []);
+    if (S.st === 1 && p.w) {
+      const w = c.wolves || put('wolves', 'wolf', W, []); if (!w.f.length) w.f = of('kill'); if (of('inf').length) {
+        // Eigene Pflichtfrage an den Urwolf, sobald das Opfer feststeht. Eine ältere App beim Erzähler bekommt den alten Knopf
+        const x = S.A[p.id]?.kill?.[0]; if (!(S.av >= 34)) { w.f = [...w.f, ...of('inf')]; w.u = p.id; }
+        else if (!S.done['c-wolves']) put('urwolf', 'urwolf', [p], []); else if (x) put('urwolf', 'urwolf', [p], [choice('vw', `Was passiert mit ${nm(S, x)}?`, [['t', 'Töten'], ['v', 'In einen Wolf verwandeln']])]);
+      }
       if (of('ct').length) put('ceren', 'ceren', [p], of('ct', 'cr')); if (of('fr').length) put('fr', p.r, [p], of('fr'));
     } else if (f.length) put(p.r, p.r, [p], f); else if (S.st === 1 && p.r === 'fuchs' && !S.powerless && p.used.includes('fox')) put('fuchs', 'fuchs', [], []);
     if (p.was && !['wolf', 'engel'].includes(p.was) && !S.powerless && CALLS[S.st].includes(p.was) && !c[p.was] && !(p.was === 'fuchs' && p.used.includes('fox')) && S.st) put(p.was, p.was, [], []);
@@ -263,8 +265,8 @@ export function calls(S) {
 }
 function doCall(S, k, a) {
   const c = calls(S)[0]; if (!c || c.k !== k) return; const f = check(c, a), set = (id, x) => S.A[id] = { ...(S.A[id] || {}), ...x };
-  if (k === 'wolves') { const { inf, ...x } = f; if (S.pest) S.pv = f.kill[0]; c.p.forEach(id => set(id, x)); if (inf) set(c.u, { inf }); } else if (c.p.length && c.f.length) set(c.p[0], f);
-  S.done['c-' + k] = 1; advance(S);
+  if (k === 'wolves') { const { inf, ...x } = f; if (S.pest) S.pv = f.kill[0]; c.p.forEach(id => set(id, x)); if (inf) set(c.u, { inf }); } else if (k === 'urwolf') set(c.p[0], { inf: f.vw === 'v' }); else if (c.p.length && c.f.length) set(c.p[0], f);
+  S.done['c-' + k] = 1; S.zuletzt = k; advance(S);
 }
 function advance(S) { while (kl(S) && S.ph === 'night' && S.st < 4 && !calls(S).length) closeStep(S); }
 function closeStep(S) {
@@ -282,11 +284,10 @@ const timer = (S, s, run) => S.tm = !S.cfg.disc ? null : run ? { end: Date.now()
 /* ---------- Nacht ---------- */
 function night(S) {
   if (S.round === 1) S.P.forEach(p => { if (p.alive && p.r === 'engel') { p.was = 'engel'; p.r = 'dorf'; p.hold.push('Der Anfang ist vorbei. Ab jetzt bist du ein einfacher Dorfbewohner und gewinnst mit dem Dorf.'); } });
-  S.round++; S.ph = 'night'; S.st = S.round === 1 ? 0 : 1; S.sub = ''; reset(S);
+  S.zuletzt = null; S.round++; S.ph = 'night'; S.st = S.round === 1 ? 0 : 1; S.sub = ''; reset(S);
   Object.assign(S, { hid: [], fresh: [], opfer: null, force: null, clue: null, bear: false, book: null, bu: null, brief: null, ask: null, richt: false, zwei: false, spared: null, acc: [], tm: null, ev: null, texts: [], env: {}, res: null, ghost: { ...S.ghost, word: null, spuk: null } });
   for (const t of Object.values(S.ghost.tips || {})) if (t.n && !get(S, t.n).alive) t.n = null;
-  release(S); S.P.filter(p => p.alive && p.neu && p.w && !p.nd && !geheim(S, p)).forEach(p => { p.nd = S.round; const pk = rudel(S).filter(q => q !== p); news(p, S, `Ab jetzt jagst du mit. Wach mit den Wölfen auf.${pk.length ? ` Dein Rudel: ${list(pk.map(q => q.n))}.` : ''}`); pk.forEach(q => q.r !== 'urwolf' && news(q, S, `${p.n} gehört jetzt zu eurem Rudel.`)); });
-  S.say = say(S, 'night'); S.quip = null; advance(S);
+  release(S); S.say = say(S, 'night'); S.quip = null; advance(S);
 }
 const release = S => S.P.forEach(p => { p.hold.splice(0).forEach(x => news(p, S, x)); });
 const mixed = S => { const a = S.P.find(p => p.alive && p.love), b = a && get(S, a.love); return a && b.alive && a.w !== b.w ? [a, b] : null; };
@@ -313,7 +314,7 @@ function end1(S) {
   each(S, (p, f) => {
     if (f.chk) p.log.at(-1).ok = f.chk === 'j';
     if (f.sus?.length) S.sl.push({ rd: S.round, f: p.id, t: f.sus[0] });
-    if (f.inf && S.opfer) N.inf = true; if (f.neu?.length) N.neu = f.neu[0];
+    if (f.inf && S.opfer) N.inf = true;
     if (f.ct?.length) { S.force = { id: f.ct[0], r: f.cr }; S.lastCt = f.ct[0]; }
     if (f.see?.length) { const q = get(S, f.see[0]); N.out[p.id] = 1; news(p, S, S.cfg.opt.rolle ? `${q.n}: ${roleName(sieht(q, N.frame), S.cfg.style)}${q.w ? ', ein Wolf' : ''}.` : `${q.n} ist ${q.w || N.frame === q.id ? 'ein Wolf.' : 'kein Wolf.'}`); }
     if (f.visit?.length) { N.visit = { p: p.id, h: f.visit[0] }; N.out[p.id] = 1; }
@@ -327,7 +328,7 @@ function end1(S) {
     if (f.spy) { N.out[p.id] = 1; const ws = live(S).filter(q => q.w); if (ws.length && Math.random() < 1 / 3) { S.opfer = p.id; N.inf = false; news(p, S, 'Ein Zweig hat geknackt. Die Wölfe haben dich gesehen.'); } else if (ws.length) { const a = rnd(ws), b = rnd(live(S).filter(q => !q.w && q !== p)); news(p, S, b ? `Du hast eine Gestalt erkannt: ${listO(shuf([a.n, b.n]))} ist ein Wolf.` : `${a.n} ist ein Wolf.`); } else news(p, S, 'Du hast niemanden erkannt.'); }
   });
   const su = tally(S, 'sus'); S.sus = su.m > 1 && su.top.length === 1 ? su.top : []; const tr = tally(S, 'trust').n; if (S.round === 1) for (const t in S.tr0) tr[t] = (tr[t] || 0) + S.tr0[t]; const m = Math.max(0, ...Object.values(tr)); S.trust = Object.keys(tr).filter(t => tr[t] === m); if (m < 2 || S.trust.length > 1) S.trust = [];
-  rudel(S).forEach(p => S.opfer && news(p, S, `Euer Opfer heute Nacht: ${nm(S, S.opfer)}.`));
+  S.P.filter(p => p.alive && p.w).forEach(p => S.opfer && news(p, S, `Euer Opfer heute Nacht: ${nm(S, S.opfer)}.`));
   S.st = 2; reset(S);
 }
 function end2(S) {
@@ -350,21 +351,14 @@ function end2(S) {
     D.push([p, S.pest ? 'pest' : 'wolf', null]);
   };
   S.retter = !!(S.opfer && heal);
-  // Wählt der Urwolf genau das Opfer, wird es verwandelt statt getötet
-  if (N.neu && N.neu === S.opfer) N.inf = true;
   if (S.opfer && heal) { if (N.inf) S.infUsed = true; } else if (S.opfer) hit(S.opfer, N.inf);
-  if (N.neu && N.neu !== S.opfer) { const q = get(S, N.neu); if (q.alive && !q.w && N.visit?.p !== q.id && N.schutz !== q.id) conv = q; }
   if (k2 && k2 !== S.opfer) hit(k2);
   if (N.visit) { const h = N.visit.h; if (D.some(d => d[0].id === h) || (an(S, 'nwolf') && wasW.has(h))) D.push([get(S, N.visit.p), 'besuch', h]); }
   if (gift) D.push([get(S, gift), 'gift', giver]);
   if (kw) D.push([get(S, kw.t), 'weiss', kw.p]);
   if (S.rust && S.rust.rd < S.round) { const q = get(S, S.rust.id); if (q.alive) D.push([q, 'rost', S.rust.by]); S.rust = null; }
   if (N.watch) { const w = get(S, N.watch.p), t = get(S, N.watch.t), out = wasW.has(t.id) || N.out[t.id] || (S.round === 1 && t.r0 === 'amor'); const x = `${t.n} war ${out ? 'unterwegs' : 'zu Hause'}`; w.book.push(`Nacht ${S.round}: ${x}.`); news(w, S, x + '.'); }
-  if (conv && !D.some(d => d[0] === conv)) {
-    S.infUsed = true; conv.neu = 1; const u = S.P.find(p => p.r === 'urwolf' && p.alive), g = S.P.some(q => q.alive && q.w && q.r !== 'urwolf' && !q.neu);
-    turn(S, conv, g ? 'Der Urwolf hat dich heimlich gebissen. Du bist jetzt ein Werwolf und gewinnst mit den Wölfen. Deine alte Fähigkeit ist weg. Verrate es niemandem: Die anderen Wölfe wissen nichts von dir und könnten dich sogar fressen. Lass nachts die Augen zu, bis der Erzähler dich weckt.' : 'Der Urwolf hat dich gebissen. Du bist jetzt ein Werwolf und hast deine alte Fähigkeit verloren.', false);
-    if (g && u) news(u, S, `${conv.n} ist jetzt heimlich ein Wolf. Nur ihr beide wisst davon.`);
-  } else if (N.neu && !(conv && S.infUsed)) { const u = S.P.find(p => p.r === 'urwolf' && p.alive); if (u && !S.infUsed) news(u, S, 'Dein Biss hat heute nicht gewirkt. Du darfst es noch einmal versuchen.'); }
+  if (conv && !D.some(d => d[0] === conv)) turn(S, conv, 'Der Urwolf hat dich gebissen. Du bist jetzt ein Werwolf und hast deine alte Fähigkeit verloren.', false);
   D.forEach(([p, c, b]) => kill(S, p, c, b));
   S.hid = [...S.fresh]; S.bite = null;
   const L = live(S);
@@ -381,12 +375,9 @@ function end2(S) {
   if (ser) { const t = get(S, ser.t), a = ser.q === 0 ? !!(wasW.has(t.id) || N.out[t.id]) : ser.q === 1 ? S.env[t.id].k === 'auf' : S.env[t.id].k === 'tip'; news(get(S, ser.p), S, `Wahrheitsserum für ${t.n}: „${SERUM[ser.q]}“ Antwort: ${a ? 'Ja.' : 'Nein.'}`); news(t, S, `Jemand hat dir Wahrheitsserum gegeben und erfahren: „${SERUM[ser.q]}“ ${a ? 'Ja.' : 'Nein.'}`); }
   S.st = 3; reset(S);
 }
-// Heimlich gebissen: Solange außer dem Urwolf noch ein anderer Wolf lebt, weiß das Rudel nichts vom neuen Wolf
-const geheim = (S, p) => !!p.neu && p.w && S.P.some(q => q.alive && q.w && q !== p && !q.neu && q.r !== 'urwolf');
-const rudel = S => live(S).filter(p => p.w && !geheim(S, p));
 function turn(S, p, x, hold) {
-  if (p.w) return; p.was = p.r; if (p.r !== 'kind') p.r = 'wolf'; p.w = true;
-  const g = geheim(S, p), pk = g ? [] : rudel(S).filter(q => q !== p); if (p.neu && !g) p.nd = 1; const add = (q, t) => hold ? q.hold.push(t) : news(q, S, t);
+  if (p.w) return; p.was = p.r; if (p.r !== 'kind') p.r = 'wolf'; p.w = true; p.seit = S.round;
+  const pk = live(S).filter(q => q.w && q !== p); const add = (q, t) => hold ? q.hold.push(t) : news(q, S, t);
   add(p, x); if (pk.length) add(p, `Dein Rudel: ${list(pk.map(q => q.n))}.`); pk.forEach(q => add(q, `${p.n} gehört jetzt zu eurem Rudel.`));
   if (p.love && get(S, p.love).alive) [p, get(S, p.love)].forEach(q => loveNews(S, q, hold));
 }
@@ -632,7 +623,7 @@ export function playerAct(S, p, m) {
     case 'richter': if (richterDa(S) !== p) err('Das geht gerade nicht.'); S.richt = true; p.used.push('ri'); return;
     case 'antwort': if (S.ask?.id === p.id) antwort(S, m.x); return;
     case 'act': return submit(S, p, m.key, m.f);
-    case 'draft': if (S.ph === 'night' && S.st === 1 && p.w && !geheim(S, p) && p.alive && get(S, m.id) && (!get(S, m.id).w || geheim(S, get(S, m.id)))) S.draft[p.id] = m.id; return;
+    case 'draft': if (S.ph === 'night' && S.st === 1 && p.w && p.alive && get(S, m.id) && !get(S, m.id).w) S.draft[p.id] = m.id; return;
     case 'redo': if (S.ph === 'night' && S.st < 3 && S.done[p.id]) { delete S.done[p.id]; delete S.A[p.id]; } return;
     case 'word': {
       if (!S.ghost || !an(S, 'geist') || p.alive || S.hid.includes(p.id) || S.ghost.used || !['night', 'day'].includes(S.ph)) return; const w = String(m.w || '').trim();
@@ -660,7 +651,7 @@ export function view(S, who, p) {
   if (who === 'board' || host) { V.say = S.ph === 'night' || S.ph === 'roles' ? (host ? S.say : S.ph === 'roles' ? S.say : null) : S.say; V.quip = S.quip; }
   if (host) {
     V.cfg = S.cfg; V.claims = S.claims.map(c => ({ id: c.id, k: c.k, n: c.n })); V.waitFor = V.n ? waiting(S).map(q => q.id) : []; V.flags = S.flags;
-    if (kl(S) && S.ph === 'night') { const c = calls(S); V.call = c[0] || null; V.left = c.slice(1).map(x => x.r); V.dazu = S.P.filter(q => q.alive && q.nd === S.round && S.round > 1).map(q => q.id); V.vic = S.opfer; if (S.st === 2) V.outs = S.P.filter(q => q.w || S.N.out[q.id] || S.A[q.id]?.heal || S.A[q.id]?.gift?.length || S.A[q.id]?.ser?.length || (S.round === 1 && q.r0 === 'amor')).map(q => q.id); V.frame = Object.values(S.A).find(f => f.fr?.length)?.fr[0] || null; V.tell = S.P.filter(q => q.alive || S.hid.includes(q.id)).flatMap(q => q.news.filter(x => x.rd === S.round).map(x => ({ id: q.id, x: x.x }))); }
+    if (kl(S) && S.ph === 'night') { const c = calls(S); V.call = c[0] || null; V.left = c.slice(1).map(x => x.r); V.vor = S.zuletzt; V.dazu = S.P.filter(q => q.alive && q.w && q.seit && q.seit === S.round - 1).map(q => q.id); V.vic = S.opfer; if (S.st === 2) V.outs = S.P.filter(q => q.w || S.N.out[q.id] || S.A[q.id]?.heal || S.A[q.id]?.gift?.length || S.A[q.id]?.ser?.length || (S.round === 1 && q.r0 === 'amor')).map(q => q.id); V.frame = Object.values(S.A).find(f => f.fr?.length)?.fr[0] || null; V.tell = S.P.filter(q => q.alive || S.hid.includes(q.id)).flatMap(q => q.news.filter(x => x.rd === S.round).map(x => ({ id: q.id, x: x.x }))); }
     if (run) { V.pest = S.pest; V.kf = !!kannFragen(S) && !S.ask; V.fr = S.ask && !S.ask.q ? S.ask.qs.map(k => [k, FRAGE[k][0]]) : null; if (S.ask?.q && S.ask.a == null) V.wahr = FRAGE[S.ask.q][1](S) ? 1 : 0; const ri = richterDa(S); V.ri = ri && (ri.man || hv(S)) ? ri.id : null; V.richt = S.richt; V.sec = Object.fromEntries(S.P.map(q => [q.id, { r: q.r, was: q.was, w: q.w, love: q.love, charm: q.charm, model: q.model, alive: q.alive, d: q.death ? deathText(S, q) : '', i: q.info, sis: q.r0 === 'schwester' ? 1 : 0 }])); V.force = S.force; const vi = S.ph === 'night' && S.st < 2 ? Object.entries(S.A).filter(x => x[1].visit?.length).map(x => ({ p: x[0], h: x[1].visit[0] }))[0] : S.N?.visit; V.schlaf = ['night', 'day'].includes(S.ph) ? vi || null : null; const mp = S.ph !== 'roles' && waiting(S).find(q => q.man || hv(S)); if (mp) V.mt = { id: mp.id, t: task(S, mp) }; if (hv(S) && S.ph === 'day' && !S.shots.length && !S.succ && ['elect', 'accuse', 'vote'].includes(S.sub)) V.hand = { f: [pick('x', '', S.sub === 'vote' ? wahl(S) : ids(live(S)), 0, S.sub === 'accuse' ? 2 : 1)] }; V.ghost = S.ghost; V.go = offen(S); V.env = S.env; V.hid = S.hid; V.powerless = S.powerless; if (S.ph === 'day') V.win = !S.shots.length && !S.succ && ['dawn', 'dusk'].includes(S.sub) ? winner(S) : null; }
   }
   if (p) {
@@ -669,7 +660,7 @@ export function view(S, who, p) {
     if (run) {
       Object.assign(V.me, { r: p.r, was: p.was, w: p.w, info: p.info, news: p.news.slice(-12), love: p.love, log: over ? p.log : null, model: p.model, charm: p.charm, zet: zetOk(S, p), richt: richterDa(S) === p }); if (S.ask?.id === p.id && S.ask.q && S.ask.a == null) V.me.wahr = FRAGE[S.ask.q][1](S) ? 1 : 0;
       V.task = task(S, p); V.done = !!S.done[p.id]; V.env = V.me.alive && ((S.ph === 'night' && S.st >= 3) || S.ph === 'day') ? S.env?.[p.id] || null : null;
-      if (p.w && !geheim(S, p) && S.ph === 'night' && V.me.alive) { V.pack = S.P.filter(q => q.w && !geheim(S, q) && q !== p && seen(S).includes(q)).map(q => ({ id: q.id, x: S.st === 1 ? S.A[q.id]?.kill?.[0] || S.draft[q.id] || null : null, ok: !!S.done[q.id] })); }
+      if (p.w && S.ph === 'night' && V.me.alive) { V.pack = S.P.filter(q => q.w && q !== p && seen(S).includes(q)).map(q => ({ id: q.id, x: S.st === 1 ? S.A[q.id]?.kill?.[0] || S.draft[q.id] || null : null, ok: !!S.done[q.id] })); }
       if (!V.me.alive) V.ghost = { on: an(S, 'geist'), can: an(S, 'geist') && !S.ghost.used && S.P.filter(q => !q.alive && !nightHid.includes(q.id)).length >= 2 && !over, mine: S.ghost.props[p.id] || null, used: S.ghost.used, wette: an(S, 'wette'), spuk: an(S, 'spuk'), go: over ? {} : offen(S), tip: S.ghost.tips?.[p.id] || {}, or: p.or || [0, 0], so: S.ghost.so || [], sv: S.ghost.sv?.[p.id] || null, sn: Object.values(S.ghost.sv || {}) };
     }
   }
