@@ -106,7 +106,7 @@ export function deal(cfg, n) {
 }
 
 /* ---------- Spiel anlegen ---------- */
-const OPT0 = { check: 1, story: 0, tot: 1, spur: 1, tipps: 1, geist: 1, wette: 1, spuk: 1, nwolf: 1, auf: 1, start: 1, rolle: 1, falsch: 0, nebel: 0, kurz: 0, chronik: 1, alibi: 1, zettel: 1, serum: 0, faehrte: 0, hauptmann: 0, buerge: 0, frage: 0, pest: 0 };
+const OPT0 = { check: 1, story: 0, tot: 1, spur: 1, tipps: 1, geist: 1, wette: 1, spuk: 1, nwolf: 1, auf: 1, start: 1, rolle: 1, falsch: 0, nebel: 0, kurz: 0, chronik: 1, alibi: 1, zettel: 1, serum: 0, faehrte: 0, hauptmann: 0, buerge: 0, frage: 0, pest: 0, nie: 1 };
 export const newGame = (code, host) => ({
   v: 0, code, host, ph: 'lobby', st: 0, sub: '', round: 0, seq: 0, P: [], claims: [], hid: [], done: {}, A: {}, draft: {},
   flags: {},
@@ -167,8 +167,8 @@ export function task(S, p, raw) {
     if (!p.alive || S.done[p.id] || hv(S) || (p.depp && S.sub !== 'alibi')) return null;
     if (S.sub === 'elect') return { key: 'elect', title: 'Wer soll Hauptmann sein?', text: 'Seine Stimme zählt doppelt, und bei Gleichstand entscheidet er.', ok: 'Wählen', f: [pick('x', '', ids(live(S)))] };
     if (S.sub === 'alibi') return { key: 'alibi', title: 'Wo warst du gestern Abend?', text: 'Dein Alibi steht bei deiner Karte. Alle Antworten werden gleichzeitig aufgedeckt.', ok: 'Aussagen', f: [choice('o', 'Ich war', ORTE.map((x, i) => [String(i), x[1]])), pick('s', 'Gesehen habe ich', ids(S.P.filter(q => q !== p)), 0, 1, 'Wähle niemanden aus, wenn du niemanden erkannt hast.')] };
-    if (S.sub === 'accuse') return { key: 'accuse', title: 'Wen zeigst du an?', text: 'Die zwei Meistgenannten müssen sich verteidigen.', ok: 'Anzeigen', f: [pick('x', '', oi)] };
-    if (S.sub === 'vote') return { key: 'vote', title: 'Wer muss gehen?', text: 'Ohne Auswahl enthältst du dich.', ok: 'Abstimmen', f: [pick('x', '', wahl(S).filter(x => x !== p.id), 0)] };
+    if (S.sub === 'accuse') return { key: 'accuse', title: 'Wen zeigst du an?', text: 'Die zwei Meistgenannten müssen sich verteidigen.', ok: 'Anzeigen', f: an(S, 'nie') ? [pick('x', '', oi, 0), toggle('nie', 'Niemanden anzeigen', 'Zeigt keiner jemanden an, stimmt ihr ohne Verteidigung ab.')] : [pick('x', '', oi)] };
+    if (S.sub === 'vote') return { key: 'vote', title: 'Wer muss gehen?', text: 'Ohne Auswahl enthältst du dich.', ok: 'Abstimmen', f: [pick('x', '', wahl(S).filter(x => x !== p.id), 0), ...(an(S, 'nie') ? [toggle('nie', 'Niemand soll gehen', 'Zählt wie eine Stimme. Hat „Niemand“ die meisten, bleiben heute alle.')] : [])] };
     return null;
   }
   if (S.ph !== 'night' || S.st > 3 || !seen(S).includes(p) || S.done[p.id]) return null;
@@ -269,7 +269,7 @@ function closeStep(S) {
   if (S.ph === 'night') { if (S.st === 0) end0(S); else if (S.st === 1) end1(S); else if (S.st === 2) end2(S); else if (S.st === 3) S.st = 4; }
   else if (S.sub === 'elect') { const c = tally(S); S.cap = c.top.length ? rnd(c.top) : rnd(live(S)).id; reset(S); reden(S); }
   else if (S.sub === 'alibi') { S.ali = []; each(S, (p, f) => S.ali.push({ f: p.id, o: +f.o, s: f.s[0] || null })); if (S.ali.length && an(S, 'tot')) S.P.filter(p => !p.alive && p.ali).forEach(p => S.ali.push({ f: p.id, o: p.ali.o, s: p.ali.s, tot: 1 })); if (!S.ali.length) S.ali = null; else if (S.chron?.length) S.chron.at(-1).ali = S.ali; reset(S); talk(S); }
-  else if (S.sub === 'accuse') { const c = tally(S); each(S, (p, f) => f.x && S.vl.push({ f: p.id, t: f.x[0], w: get(S, f.x[0]).w })); S.acc = shuf(Object.entries(c.n)).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]); reset(S); if (S.acc.length) { S.sub = 'defend'; S.di = 0; timer(S, 30, true); } else S.sub = 'vote'; }
+  else if (S.sub === 'accuse') { const c = tally(S); each(S, (p, f) => f.x?.[0] && S.vl.push({ f: p.id, t: f.x[0], w: get(S, f.x[0]).w })); S.acc = shuf(Object.entries(c.n)).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]); reset(S); if (S.acc.length) { S.sub = 'defend'; S.di = 0; timer(S, 30, true); } else S.sub = 'vote'; }
   else if (S.sub === 'vote') count(S);
 }
 const reset = S => { S.done = {}; S.A = {}; S.draft = {}; };
@@ -477,12 +477,15 @@ const kannFragen = S => S.cfg.opt.frage && !S.asked && S.ph === 'day' && S.sub =
 function antwort(S, x) { const A = S.ask; if (!A?.q || A.a != null) return; A.a = x ? 1 : 0; const C = S.chron?.at(-1); if (C) C.ask = { id: A.id, q: FRAGE[A.q][0], a: A.a }; }
 
 function count(S) {
+  // „Niemand“ ('-') ist eine Wahl wie jede andere. Eine Enthaltung zählt dagegen gar nicht
+  each(S, (p, f) => { if (f.nie && !f.x[0]) f.x = ['-']; });
   const w = p => p.id === S.cap ? 2 : 1, c = tally(S, 'x', w), b = [];
-  each(S, (p, f) => { b.push({ f: p.id, t: f.x[0] || null, w: w(p) }); if (f.x[0]) S.vl.push({ f: p.id, t: f.x[0], w: get(S, f.x[0]).w }); });
+  each(S, (p, f) => { b.push({ f: p.id, t: f.x[0] || null, w: w(p) }); if (f.x[0] && f.x[0] !== '-') S.vl.push({ f: p.id, t: f.x[0], w: get(S, f.x[0]).w }); });
   const B = S.brief; if (B && get(S, B).alive && wahl(S).includes(B) && !S.zwei && b.some(x => x.t)) { b.push({ f: null, t: B, w: 2 }); c.n[B] = (c.n[B] || 0) + 2; c.m = Math.max(...Object.values(c.n)); c.top = Object.keys(c.n).filter(t => c.n[t] === c.m); }
   let t = c.top.length === 1 ? c.top[0] : null; const tie = c.top.length > 1; if (tie && S.cap) { const x = S.A[S.cap]?.x?.[0]; if (c.top.includes(x)) t = x; }
-  S.res = { b: shuf(b), n: c.n, t, tie, at: Date.now() }; const v = Object.values(c.n).sort((a, z) => z - a), all = b.filter(x => x.t && x.f).length;
-  S.quip = tie && !t ? say(S, 'q_tie') : !v.length ? null : v.length === 1 && all > 3 ? say(S, 'q_all') : v.length > 1 && v[0] - v[1] === 1 ? say(S, 'q_close') : null;
+  const nie = t === '-'; if (nie) t = null;
+  S.res = { b: shuf(b), n: c.n, t, tie: tie && !nie, nie, at: Date.now() }; const v = Object.values(c.n).sort((a, z) => z - a), all = b.filter(x => x.t && x.f).length;
+  S.quip = nie ? null : tie && !t ? say(S, 'q_tie') : !v.length ? null : v.length === 1 && all > 3 ? say(S, 'q_all') : v.length > 1 && v[0] - v[1] === 1 ? say(S, 'q_close') : null;
   S.sub = 'count'; reset(S); S.tm = null;
 }
 function dusk(S, id, cause) {
@@ -637,7 +640,7 @@ export function view(S, who, p) {
     cap: S.ph === 'night' && S.succ ? S.succ : S.cap, n: S.ph === 'check' || (run && !over) ? { wait: waiting(S).length, all: run && S.ph !== 'roles' ? seen(S).length : S.P.length } : null,
   };
   if (S.ph === 'day') Object.assign(V, { fresh: S.fresh, clue: S.clue?.x || null, texts: S.texts, book: S.sub === 'dawn' && (host || an(S, 'tot')) ? S.book : null, bear: S.sub === 'dawn' && S.bear, sus: S.sub === 'dawn' ? S.sus : null, trust: S.sub === 'dawn' ? S.trust : null, acc: S.acc, di: S.di, ev: S.ev, said: S.sub === 'dawn' ? null : S.said, word: S.ghost.word, spuk: S.ghost.spuk || null, zettel: S.zettel || [], ali: S.round === 1 ? S.ali : null, shot: S.shots[0] || null, succ: S.succ, brief: S.brief || null, spared: S.spared || null, zwei: !!S.zwei, bu: S.sub === 'buerge' ? { l: S.bu.l, u: S.bu.u, w: S.bu.o[S.bu.i % S.bu.o.length] } : null, ask: S.ask?.q ? { id: S.ask.id, q: FRAGE[S.ask.q][0], a: S.ask.a } : null });
-  if (S.ph === 'day' && ['count', 'dusk'].includes(S.sub) && S.res) V.res = S.ev === 'nebel' ? { t: S.res.t, tie: S.res.tie, at: S.res.at, fog: 1 } : S.res;
+  if (S.ph === 'day' && ['count', 'dusk'].includes(S.sub) && S.res) V.res = S.ev === 'nebel' ? { t: S.res.t, tie: S.res.tie, nie: S.res.nie, at: S.res.at, fog: 1 } : S.res;
   if (run && an(S, 'chronik')) { const tote = (rd, day) => S.P.filter(q => q.death && !nightHid.includes(q.id) && q.death.rd === rd && q.death.day === day).map(q => q.id); V.chr = (S.chron || []).map(c => ({ ...c, book: over || host || an(S, 'tot') ? c.book : null, nt: tote(c.rd, false), tg: tote(c.rd, true) })); }
   if (over) { V.pest = S.pest; V.won = S.won; V.titles = S.titles; V.stat = S.stat; }
   if (who === 'board' || host) { V.say = S.ph === 'night' || S.ph === 'roles' ? (host ? S.say : S.ph === 'roles' ? S.say : null) : S.say; V.quip = S.quip; }

@@ -21,6 +21,7 @@ export function bot(S, p) {
     else if (q.t === 'toggle') f[q.k] = Math.random() < .5;
     else f[q.k] = 'Ich vertraue dir.';
   }
+  if ('nie' in f) { f.nie = !p.w && Math.random() < (S.round === 1 ? .12 : .04); if (f.nie) f.x = []; }
   if (t.key === 'alibi') { const a = p.ali, q = a.t && get(S, a.t); f.o = String(q ? q.ali.o : a.o); f.s = q ? (Math.random() < .6 ? [q.id] : []) : a.s ? [a.s] : []; }
   if (t.key === 'buerge') { const o = t.f[0].opts, k = p.w && Math.random() < .5 ? o.find(i => get(S, i).w) : null; f.x = [k || o.map(i => [i, score(S, i)]).sort((a, b) => a[1] - b[1])[0][0]]; }
   playerAct(S, p, { do: 'act', key: t.key, f }); return true;
